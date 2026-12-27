@@ -2,9 +2,9 @@
 
 Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스·키보드로 조작할 수 있게 해 주는 **로컬 전용 원격 제어 브리지**입니다. `.exe` 없이 Python `.py` 스크립트와 `.bat` 실행 파일만으로 구성되어 누구나 코드를 그대로 열어 확인할 수 있습니다.
 
-- **저장소**: <https://github.com/ppikki7733-spec/pc-pridge>
-- **최신 릴리스(다운로드)**: <https://github.com/ppikki7733-spec/pc-pridge/releases/latest>
-- **v1.2.4 zip 직접 받기**: <https://github.com/ppikki7733-spec/pc-pridge/releases/download/v1.2.4/pc-bridge-v1.2.4.zip>
+- **저장소**: <https://github.com/ppikki7733-spec/pc-bridge>
+- **최신 릴리스(다운로드)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/latest>
+- **v1.2.4 zip 직접 받기**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.2.4/pc-bridge-v1.2.4.zip>
 - **라이선스**: MIT ([LICENSE](LICENSE))
 
 ## 3분 빠른 시작
