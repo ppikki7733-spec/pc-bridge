@@ -2,9 +2,9 @@
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-title PC-Bridge v1.3.0
+title PC-Bridge v1.3.1
 echo ============================================================
-echo  PC-Bridge v1.3.0  -  로컬 전용 보안 원격 제어 서버
+echo  PC-Bridge v1.3.1  -  로컬 전용 보안 원격 제어 서버
 echo ============================================================
 echo.
 

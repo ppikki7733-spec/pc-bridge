@@ -1,4 +1,4 @@
-# PC-Bridge v1.3.0
+# PC-Bridge v1.3.1
 
 [한국어](README.md) | **English**
 
@@ -6,13 +6,13 @@ A **local-only remote-control bridge** that lets an AI agent (Pickle and others)
 
 - **Repository**: <https://github.com/ppikki7733-spec/pc-bridge>
 - **Latest release (download)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/latest>
-- **v1.3.0 zip (direct)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.3.0/pc-bridge-v1.3.0.zip>
+- **v1.3.1 zip (direct)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.3.1/pc-bridge-v1.3.1.zip>
 - **License**: MIT ([LICENSE](LICENSE))
 
 ## 3-minute quick start
 
 1. Install **Python 3.11 or newer** — <https://www.python.org/downloads/windows/> (tick **“Add python.exe to PATH”** on the first screen)
-2. Download the **v1.3.0 zip** above and extract it to a folder of your choice (e.g. `C:\PC-Bridge`)
+2. Download the **v1.3.1 zip** above and extract it to a folder of your choice (e.g. `C:\PC-Bridge`)
 3. Double-click **`start-ui.bat` (recommended — modern local dashboard)** — with no black console, the **local dashboard (`dashboard.py` + `ui/index.html`)** opens in an Edge/Chrome app-mode window (980×740, no address bar). Press **`Start`**: missing packages are installed automatically (first run only) and the server starts. If there is no token yet, use the **`Token & reissue`** tile to show a **token once** — copy it now. (The classic console way via `start.bat` still works too.)
 4. To connect from outside, install and sign in to **Tailscale** → in PowerShell run `tailscale serve --bg 8787` (recommended: visible only to your own Tailscale devices) or `tailscale funnel --bg 8787` (exposed to the whole internet — only when really needed)
 5. Give your AI agent the **address (`https://<my-pc>.<tailnet>.ts.net`) and the token**, and connect.
@@ -28,9 +28,12 @@ A **local-only remote-control bridge** that lets an AI agent (Pickle and others)
 - **Sensitive windows cannot be controlled.** When a window matching a blocked keyword is in front — File Explorer, KakaoTalk, banking, securities, certificates, Windows Settings, PowerShell, Task Manager, etc. — every request is immediately refused with `403 window_blocked`. This is only a safety net: type passwords and certificates at the PC itself, and make sure nobody can see the PC screen while it is being controlled remotely.
 - **File exchange works only inside `work_dir` (`C:\PC-Bridge-Work`)**, and there is no delete API. Executables (`.exe`, `.bat`, …) cannot be uploaded via `content_base64`.
 - **If you do not set Lock screen and Sleep to “Never” in Windows Settings**, capture may fail when the display turns off. That setting cannot be changed remotely — set it at the PC.
+- **Allowed apps (`allowed_apps`)**: only the apps listed there can be launched via `POST /app/launch`, and even when listed, dangerous executables (`cmd.exe`, `powershell.exe`, `regedit.exe`, …), non-`.exe` paths and relative paths are refused with `403 app_blocked`.
 - No token, nonce, typed text or screenshot data is written to the logs (`logs\audit.log`).
 
 ## Changelog
+
+**What's new in v1.3.1** — the dashboard can now **add and remove `allowed_apps` directly**, and a saved change is applied **without restarting the server**. The dashboard has a new **`Allowed apps` card** listing the current entries (name · `.exe` path): the trash button on each row deletes it (with a confirm modal) and applies at once; **`Add app`** opens a modal for a name (letters, digits, `_` or `-`, 1–40 chars, e.g. `capcut`) and a full `.exe` path, with a Windows **`Browse…`** file picker (`/api/apps/browse`, Tkinter `filedialog`; if unavailable the form asks you to type the path). Saving rewrites **only `allowed_apps`** in `config.json` **atomically** (temp file → `os.replace`), leaves every other key and setting untouched, and writes to the dashboard log (`logs\dashboard.log`). `server.py` checks `config.json` on every `POST /app/launch` (`mtime_ns`, size, inode), re-reads **only `allowed_apps`** and applies it immediately; a missing or malformed file keeps the last known map and no other security setting is ever reloaded. A runtime **dangerous-executable guard** also refuses `cmd.exe`, `powershell.exe`, `pwsh.exe`, `wt.exe`, `windowsterminal.exe`, `regedit.exe`, `reg.exe`, `taskmgr.exe`, `explorer.exe`, `mmc.exe`, `control.exe`, `rundll32.exe`, `cscript.exe`, `wscript.exe`, `mshta.exe`, `schtasks.exe`, `net.exe`, `sc.exe`, `diskpart.exe`, `bcdedit.exe`, `certutil.exe`, `bitsadmin.exe`, `psexec.exe`, `systemsettings.exe`, `immersivecontrolpanel.exe` (case-insensitive, by basename), non-`.exe` paths and relative paths with `403 app_blocked`. New dashboard endpoints `POST /api/apps/add`, `POST /api/apps/delete` and `POST /api/apps/browse` go through the same `Host` · `Origin` · CSRF checks. `test_security.py` now has 143 tests (live reload, dangerous exe refusal, CSRF, atomic save); `README.md`, `README_EN.md` and the three previews were refreshed for v1.3.1. The `config.json` format and all other security rules are the same as v1.3.0.
 
 **What's new in v1.3.0** — a **modern local dashboard GUI (`dashboard.py` + `ui/index.html` + `start-ui.bat`)** and **bilingual docs (`README.md` · `README_EN.md`)** were added. It is a **local-only web UI** built purely on Python's standard library (`http.server`, zero extra packages): a dark-by-default/light theme, `KO/EN` toggle, Lucide-style 1.75 px line SVG icons, a hero status card with an emerald pulse dot (address · PID · uptime · token time left, plus Start/Stop and Pause/Resume), quick-action tiles (Token & reissue / Copy connect info / Open logs folder), a protection-status checklist, a live console log with filter chips (`All · Server · Launcher · Errors`), and a blurred-backdrop token modal (2-step reissue confirmation → new token shown once and copyable). The dashboard listens only on `127.0.0.1:8788` (next free port if busy) and every `POST /api/*` is guarded by `Host` + `Origin` checks and a per-run CSRF token. Because only the SHA-256 hash is stored, the dashboard shows just the first 8 hash characters; a reissue returns the new token exactly once (`Cache-Control: no-store`) and never writes it to a log. The previous Tkinter launcher (`launcher.py`) remains as a backup. **The HTTP server (`server.py`) behaviour and security rules are identical to v1.2.4.**
 
@@ -46,7 +49,7 @@ A **local-only remote-control bridge** that lets an AI agent (Pickle and others)
 
 **What's new in v1.1** — full mouse support: move (`/move`) · double-click (`/double_click`, `/click clicks:2`) · drag (`/drag`, for the CapCut timeline and clips) · scroll (`/scroll`). With `allow_all_windows: true` every normal window can be controlled (desktop, taskbar, CapCut, Chrome, Edge, Notepad, Excel, …), and **blocked keywords (`blocked_window_keywords`) always take priority**. The token lifetime became 7 days (10080 min) and the idle timeout 3 hours (180 min), and `allowed_apps` gained chrome, edge and notepad.
 
-## 0. Modern dashboard — local web UI (v1.3.0)
+## 0. Modern dashboard — local web UI (v1.3.1)
 
 Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui/index.html`)** with no black console window. It uses only Python's standard library (`http.server`), so **there is nothing extra to install**, and on Windows it opens automatically in an **Edge/Chrome app-mode window (980×740, frameless single window)** — or the default browser if neither is found.
 
@@ -54,10 +57,11 @@ Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui
 
 | Area | What it does |
 |---|---|
-| **Header** | PC-Bridge symbol · `v1.3.0` chip · `KO / EN` segment · dark/light icon toggle · emergency-stop shortcut badge (`Ctrl` `Alt` `Shift` `X`) |
+| **Header** | PC-Bridge symbol · `v1.3.1` chip · `KO / EN` segment · dark/light icon toggle · emergency-stop shortcut badge (`Ctrl` `Alt` `Shift` `X`) |
 | **Hero status card** | Pulsing status dot (emerald `#10B981` running · amber `#F59E0B` paused · rose `#F43F5E` stopped/error · sky starting) with a large state title, address (`127.0.0.1:8787`) · PID · uptime · token time left. On the right: the **main power button (Start/Stop)** and the **Pause/Resume** button |
 | **Quick actions** | `Token & reissue` (modal) · `Copy connect info` (one-click toast, never includes the token value) · `Open logs folder` |
 | **Protection status** | Checklist: local-only binding / Tailscale HTTPS advised / sensitive windows blocked (26 keywords) / 7-day sliding expiry |
+| **Allowed apps (v1.3.1)** | Manage `allowed_apps` in `config.json` right from the card. Each row: name · `.exe` path · **delete** button (confirm modal → removed at once); **`Add app`** button (top right) → modal with name + full `.exe` path (Windows **`Browse…`** button; type it manually if unavailable). Save toast: `Saved — applied immediately, no server restart needed` |
 | **Live console** | Monospace log view, filter chips `All · Server · Launcher · Errors`, `Clear`, colour-coded time and tags, auto-scroll, status checked every 2 s |
 | **Token modal** | On a blurred backdrop: expiry time · time left (ring gauge) · token ID · **first 8 hash characters only** (the rest is ••••) · sliding-expiry setting. `Reissue token` → 2-step confirmation → the new token is shown **exactly once**, with copy and close |
 | **Close dashboard** | Bottom-right `Close dashboard` — if the server is running it asks `Stop & exit / Keep in background / Cancel` |
@@ -65,8 +69,9 @@ Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui
 - **Start / Pause / Resume / Stop** follow the same rules as `start.bat` · `pause.bat` · `resume.bat`: **Stop** only ends the server process (token and auth stay — use `revoke.bat` to revoke completely), **Pause** creates `state\paused.flag` (every control request returns 503; token kept) and **Resume** deletes it. On first start, missing packages (`requirements.txt`) are installed automatically.
 - **Closing the window (X)** — when the app window is closed, the dashboard notices and exits quietly while **the server keeps running in the background**. Opening `start-ui.bat` again detects the running server and attaches to it (use the dashboard's `Stop` to shut the server down).
 - **Local-only security** — the dashboard listens only on `127.0.0.1:8788` (the next free port if busy) and is unreachable from outside. Every `POST /api/*` must pass `Host` · `Origin` checks and a **CSRF token** that is recreated each run and embedded only in the served page (`X-PC-Bridge-CSRF`). The raw token is never returned or logged; only the reissue response carries the new token once (`Cache-Control: no-store`).
-- **Dashboard API** — `GET /api/status` · `POST /api/start` · `POST /api/pause` · `POST /api/resume` · `POST /api/stop` · `POST /api/token/regenerate` (`{"confirm": true}`) · `POST /api/logs/clear` · `POST /api/open-logs-folder` · `POST /api/connect/copied` · `POST /api/shutdown` (`{"stop_server": true|false}`). These are local dashboard endpoints, not remote-control endpoints.
-- **Preview images**: [preview-modern-dark.png](preview-modern-dark.png) (Korean · dark · running + real logs) · [preview-modern-light.png](preview-modern-light.png) (Korean · light · paused) · [preview-modern-en.png](preview-modern-en.png) (English · dark · token modal)
+- **Dashboard API** — `GET /api/status` · `POST /api/start` · `POST /api/pause` · `POST /api/resume` · `POST /api/stop` · `POST /api/token/regenerate` (`{"confirm": true}`) · `POST /api/logs/clear` · `POST /api/open-logs-folder` · `POST /api/connect/copied` · `POST /api/shutdown` (`{"stop_server": true|false}`) · (v1.3.1) `POST /api/apps/add` (`{"name", "path"}`) · `POST /api/apps/delete` (`{"name"}`) · `POST /api/apps/browse`. These are local dashboard endpoints, not remote-control endpoints.
+- **Live allowed-apps changes (v1.3.1)** — adding or removing an app in the dashboard rewrites only `allowed_apps` in `config.json` atomically, and the running `server.py` applies it on the next `POST /app/launch` (no restart). Hand edits to `config.json` are picked up the same way.
+- **Preview images**: [preview-modern-dark.png](preview-modern-dark.png) (Korean · dark · running + allowed-apps management · real logs) · [preview-modern-light.png](preview-modern-light.png) (Korean · light · paused) · [preview-modern-en.png](preview-modern-en.png) (English · dark · running)
 - Because only the **SHA-256 hash** is stored in `state\token.json`, the dashboard cannot show the raw token again. If you lost it, get a new one with `Reissue token` (the old token is revoked immediately and the running server picks up the new one at once).
 - The old `.bat` files (`start.bat` · `pause.bat` · `resume.bat` · `revoke.bat`) remain and share the same `state\` folder.
 - To start it from a console: `python dashboard.py --no-browser` (prints the URL only) · `python dashboard.py` (also opens the window) · syntax check `python3 -m py_compile dashboard.py`
@@ -76,7 +81,7 @@ Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui
 
 1. Install **Python 3.11 or newer** — <https://www.python.org/downloads/windows/>
    On the first install screen, be sure to tick **"Add python.exe to PATH"**.
-2. Extract this folder (`pc-bridge-v1.3.0`) to a path of your choice, e.g. `C:\PC-Bridge`.
+2. Extract this folder (`pc-bridge-v1.3.1`) to a path of your choice, e.g. `C:\PC-Bridge`.
 3. Double-click **`start-ui.bat` (recommended — modern dashboard)**. It proceeds as follows.
    - Python 3.11+ check → dashboard window opens (Edge/Chrome app mode 980×740) → **[Start]** → missing packages (`requirements.txt`) are installed automatically (first run only)
    - If `state\token.json` is missing → **`Token & reissue`** → **the token is shown once**; copy it now (only a hash is stored). Default lifetime 7 days.
@@ -85,6 +90,15 @@ Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui
    If you prefer the console, **double-clicking `start.bat`** still works the same way — it runs the same steps automatically in a console window.
 
 > **Recommended:** run it on a **dedicated standard user account** or **secondary PC**, not an administrator account. Do not run as administrator.
+
+### v1.3.0 → v1.3.1 upgrade notes
+
+**Only `server.py` · `dashboard.py` · `ui\index.html` · `start-ui.bat` · `start.bat` · `auth_setup.py` · `launcher.py` · `README*.md` · `test_security.py` and the three previews changed. `config.json` · `pause.bat` · `resume.bat` · `revoke.bat` · `state\` are the same.**
+
+1. Extract the new zip (`pc-bridge-v1.3.1.zip`) to a new folder, or copy the files above over your v1.3.0 folder.
+2. Keep your `state` folder (`state\token.json`) as-is — no token reissue needed.
+3. Reopen the dashboard (`start-ui.bat`): the header shows **`v1.3.1`** and the **`Allowed apps`** card is at the top right. Try `Add app` — the new app can be launched via `/app/launch` without restarting the server.
+4. If the dashboard or server is already running, close and reopen once so the new code loads.
 
 ### v1.2.4 → v1.3.0 upgrade notes
 
@@ -204,7 +218,7 @@ tailscale serve --bg 8787               # https://<my-pc>.<tailnet>.ts.net → 1
 - **The 26 blocked keywords are the same as v1.0**: `PowerShell`, `cmd.exe`, `Command Prompt`, `명령 프롬프트`, `Windows Terminal`, `Task Manager`, `작업 관리자`, `Registry`, `레지스트리`, `Control Panel`, `제어판`, `설정`, `Settings`, `KakaoTalk`, `카카오톡`, `인증서`, `공인인증`, `보안`, `은행`, `Bank`, `증권`, `KeePass`, `1Password`, `Bitwarden`, `탐색기`, `Explorer`.
 - **`설정` / `Settings` handling (v1.2.1)**: even if a window title or process name contains `설정`/`Settings`, it is blocked **only** when (1) the process is a Windows Settings host (`SystemSettings.exe`, `ImmersiveControlPanel.exe`, `ApplicationFrameHost.exe`, `control.exe`, `rundll32.exe`, `mmc.exe`), (2) the process is empty or unknown, or (3) the title contains `Windows 설정` / `Windows Settings` (regardless of process). Any other normal app window (e.g. CapCut.exe's `설정` dialog, Chrome's Settings tab) is allowed. If any other blocked keyword matches, the window is still blocked.
 - **`탐색기` / `Explorer` handling**: a window whose **title** contains `탐색기`/`File Explorer` is blocked, and normal windows of the `explorer.exe` process (File Explorer windows, titles showing only a path, the `Run` dialog) are blocked too. However, the **desktop (`Program Manager`, empty title) and the taskbar (empty title) are treated as explorer.exe shell surfaces and allowed**, so with `allow_all_windows: true` you can click desktop icons and the taskbar.
-- **Adding an allowed app**: e.g. `"allowed_apps": { "capcut": "C:\\Users\\...\\CapCut\\CapCut.exe" }` → the request takes only `{"app": "capcut"}` (arbitrary paths cannot be run). Controlling an already-open CapCut or Excel window works directly through `allow_all_windows: true`.
+- **Adding an allowed app** — in the dashboard's **`Allowed apps` → `Add app`** (v1.3.1), enter a name and a full `.exe` path; it is saved to `allowed_apps` in `config.json` and takes effect **without a restart**. E.g. `"allowed_apps": { "capcut": "C:\\\\Users\\\\...\\\\CapCut\\\\CapCut.exe" }` → the request takes only `{"app": "capcut"}` (arbitrary paths cannot be run). Dangerous executables (`cmd.exe`, `powershell.exe`, …), non-`.exe` paths and relative paths cannot be added. Controlling an already-open CapCut or Excel window works directly through `allow_all_windows: true`.
 - Setting `allow_all_windows` to `false` restores the v1.0 strict allow-list (`allowed_window_keywords`).
 - Only files inside `work_dir` can be read or written (`../`, absolute-path and symlink escapes are blocked). Text `content` is limited to 2 MB; v1.2.4's `content_base64` is limited to 10 MB after decoding (allowed extensions only). **There is no delete API.**
 
@@ -268,11 +282,29 @@ Success response:
 - The audit log (`logs\audit.log`) never records the base64 body or file content — only `file`, `size`, the first 16 characters of `sha256`, and `mode: "base64"`.
 - Reading the received file back with `GET /files/read` is unchanged (the 2 MB UTF-8 text limit stays).
 
+## 5d. v1.3.1 allowed-apps management and live reload (`allowed_apps`)
+
+Changing `allowed_apps` — from the dashboard **`Allowed apps`** card or by editing `config.json` — takes effect on the next `POST /app/launch` **without restarting the server**.
+
+| Item | Rule |
+|---|---|
+| Dashboard API | `POST /api/apps/add` `{"name": "capcut", "path": "C:\\Program Files\\CapCut\\CapCut.exe"}` · `POST /api/apps/delete` `{"name": "capcut"}` · `POST /api/apps/browse` (Windows file picker) — all require `Host` · `Origin` · `X-PC-Bridge-CSRF` checks |
+| Name validation | `^[A-Za-z0-9_-]{1,40}$` (e.g. `capcut`, `my_app-2`); a duplicate name → `app_exists` |
+| Path validation | Must be a **full path ending in `.exe`** (`C:\...` or `\\server\share\...`). Relative paths, NUL/newline characters, `..` and non-`.exe` paths are refused |
+| Dangerous executables | `cmd.exe` · `powershell.exe` · `pwsh.exe` · `wt.exe` · `windowsterminal.exe` · `regedit.exe` · `reg.exe` · `taskmgr.exe` · `explorer.exe` · `mmc.exe` · `control.exe` · `rundll32.exe` · `cscript.exe` · `wscript.exe` · `mshta.exe` · `schtasks.exe` · `net.exe` · `sc.exe` · `diskpart.exe` · `bcdedit.exe` · `certutil.exe` · `bitsadmin.exe` · `psexec.exe` · `systemsettings.exe` · `immersivecontrolpanel.exe` (basename, case-insensitive) → refused in the dashboard, and **`403 app_blocked` at `/app/launch` even if present in the config** |
+| Atomic save | Reads the whole `config.json`, changes **only `allowed_apps`**, writes a temp file in the same folder and swaps it with `os.replace`. Other keys, formatting and line endings stay; on failure the original file is unchanged |
+| Live reload | On every `POST /app/launch`, `server.py` compares `config.json`'s `(mtime_ns, size, inode)` and re-reads **only `allowed_apps`** when it changed. A malformed or missing file keeps the last known map (fail-safe); other security settings (`blocked_window_keywords`, `token_ttl_minutes`, `allow_all_windows`, …) are **never** reloaded |
+| Runtime re-check | Even when configured, dangerous executables, non-`.exe` paths and relative paths return `403 app_blocked` (distinct from `app_not_allowed`) |
+
+- A successful save writes `allowed_app add/delete` to the dashboard log (`logs\dashboard.log`, live console list).
+- On success the dashboard shows **`Saved — applied immediately, no server restart needed`** / `Removed — applied immediately, no server restart needed` (KO: `저장 완료 — 서버 재시작 없이 바로 적용됩니다`) and refreshes the list.
+
 ## 6. Security summary
 
 - **Authentication**: every request except the public `/health` requires `Authorization: Bearer <token>` + `X-Timestamp` (±60 s) + `X-Nonce` (no reuse). Only the SHA-256 hash of the token is stored, compared in constant time (`hmac.compare_digest`). With `sliding_token_ttl: true`, every request that passes auth extends the expiry to now + `token_ttl_minutes` (7 days) (disk writes throttled to 60 s + atomic replace, flushed on exit). Expired, wrong, locked-out, revoked tokens and `/health` are never extended. A record without a numeric, finite `expires_at` returns `401 token_invalid`.
 - **Brute force**: 5 failures → 15-minute lockout. More than 60 per minute → 429.
 - **Screen and input**: if any `blocked_window_keywords` matches, the request is always blocked. With `allow_all_windows: true`, every other window (including the desktop and taskbar) allows screenshot (JPEG in memory, never written to disk), mouse, typing and hotkeys. Korean text is typed by temporarily copying to the clipboard → `Ctrl+V` → restoring the original clipboard.
+- **Allowed app launch (v1.3.1)**: `POST /app/launch` accepts only keys in `allowed_apps` (no arbitrary path), and the configured path is refused with `403 app_blocked` when it is a dangerous executable, not an `.exe`, or relative. `allowed_apps` is re-read only when `config.json` changes; a malformed file keeps the last value.
 - **Not provided**: no shell/command execution, no file deletion, no remote resume, no arbitrary app-launch endpoint. `blocked_hotkeys` (win, win+r, win+x, win+d, win+l, win+e, ctrl+shift+esc, ctrl+alt+del, alt+f4, alt+tab) stay blocked.
 - **Audit log**: `logs\audit.log` (JSONL) — no token, nonce, typed text or screenshot data. Coordinates, buttons and scroll amounts are recorded.
 
@@ -283,7 +315,7 @@ Success response:
 ## 7. Tests
 
 ```bash
-python test_security.py            # Windows  (119 tests)
+python test_security.py            # Windows  (143 tests)
 python3 test_security.py           # Linux, full security test suite (no real input/screen)
 python server.py --dry-run         # Linux: start with MockBackend to verify boot
 python3 -m py_compile dashboard.py # modern dashboard (local web UI) syntax check — standard library only

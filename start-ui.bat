@@ -2,10 +2,10 @@
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-title PC-Bridge v1.3.0 - Dashboard
+title PC-Bridge v1.3.1 - Dashboard
 
 rem ============================================================
-rem  PC-Bridge v1.3.0 - 모던 대시보드 실행 (검은 콘솔 창 없이)
+rem  PC-Bridge v1.3.1 - 모던 대시보드 실행 (검은 콘솔 창 없이)
 rem  1) pythonw dashboard.py : 창 없는 파이썬으로 로컬 대시보드 서버 실행
 rem                            -> Edge/Chrome 앱 모드 창(980x740)이 자동으로 열림
 rem  2) pyw -3 dashboard.py  : py 런처가 있으면 그것의 창 없는 파이썬

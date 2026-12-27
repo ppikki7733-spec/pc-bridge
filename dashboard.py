@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.0 — Modern local dashboard (Python standard library only).
+"""PC-Bridge v1.3.1 — Modern local dashboard (Python standard library only).
 
 A browser-based control panel for the PC-Bridge local server, served from
 this PC only:
@@ -16,6 +16,11 @@ this PC only:
     the raw token is never read back or logged)
   * Reissue runs auth_setup.py and returns the brand-new token exactly once
     in that HTTP response (Cache-Control: no-store, never written to a log)
+  * v1.3.1: manage config.json "allowed_apps" — list, add (+ .exe file picker
+    on Windows), delete. Every save rewrites ONLY allowed_apps with an atomic
+    temp-file + os.replace write; server.py picks the change up on the next
+    POST /app/launch with no restart. Dangerous executables (cmd.exe,
+    powershell.exe, ...), non-.exe paths and relative paths are refused.
   * closing the window (pagehide beacon) lets the dashboard exit quietly and
     keeps the server running in the background
 
@@ -40,6 +45,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -50,7 +56,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 APP_NAME = "PC-Bridge"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 DASH_APP_ID = "pc-bridge-dashboard"
 
 DEFAULT_PORT = 8788
@@ -122,6 +128,7 @@ def load_config(base_dir: Path) -> dict:
         "allow_all_windows": True,
         "blocked_window_keywords": [],
         "blocked_hotkeys": [],
+        "allowed_apps": {},
     }
     try:
         data = json.loads((base_dir / "config.json").read_text(encoding="utf-8-sig"))
@@ -158,7 +165,95 @@ def load_config(base_dir: Path) -> dict:
     bhk = cfg.get("blocked_hotkeys")
     cfg["blocked_window_keywords"] = len(bkw) if isinstance(bkw, list) else 0
     cfg["blocked_hotkeys"] = len(bhk) if isinstance(bhk, list) else 0
+    aa = cfg.get("allowed_apps")
+    cfg["allowed_apps"] = aa if isinstance(aa, dict) else {}
     return cfg
+
+
+# ---- v1.3.1 allowed_apps management -----------------------------------------
+APP_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+_WIN_ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\[^\\/])")
+# Dangerous Windows executables that can never be added to allowed_apps.
+# Keep in sync with server.BLOCKED_APP_BASENAMES.
+BLOCKED_APP_BASENAMES = frozenset({
+    "cmd.exe", "powershell.exe", "pwsh.exe", "wt.exe", "windowsterminal.exe",
+    "regedit.exe", "reg.exe", "taskmgr.exe", "explorer.exe", "mmc.exe",
+    "control.exe", "rundll32.exe", "cscript.exe", "wscript.exe", "mshta.exe",
+    "schtasks.exe", "net.exe", "sc.exe", "diskpart.exe", "bcdedit.exe",
+    "certutil.exe", "bitsadmin.exe", "psexec.exe", "systemsettings.exe",
+    "immersivecontrolpanel.exe",
+})
+
+APP_ERR_MESSAGES = {
+    "app_name_invalid": (
+        "앱 이름은 영문·숫자·밑줄·하이픈 1~40자로 입력하세요. (예: capcut)",
+        "App name must be 1–40 characters of letters, digits, _ or - (e.g. capcut)."),
+    "app_path_invalid": (
+        "실행 파일 경로가 올바르지 않습니다. .exe 전체 경로를 입력하세요.",
+        "Invalid executable path. Enter the full path to an .exe file."),
+    "app_path_not_exe": (
+        "실행 파일(.exe)만 허용할 수 있습니다.",
+        "Only .exe executables can be allowed."),
+    "app_path_relative": (
+        "상대 경로는 허용되지 않습니다. 예: C:\\Program Files\\...\\app.exe",
+        "Relative paths are not allowed. Example: C:\\Program Files\\...\\app.exe"),
+    "app_blocked": (
+        "보안상 이 실행 파일(명령 프롬프트·PowerShell·레지스트리 등)은 허용할 수 없습니다.",
+        "This executable (Command Prompt, PowerShell, Registry, etc.) cannot be allowed."),
+    "app_exists": (
+        "같은 이름의 앱이 이미 있습니다. 다른 이름을 쓰거나 기존 항목을 삭제하세요.",
+        "An app with this name already exists. Use another name or delete the existing entry."),
+    "app_not_found": (
+        "그 이름의 앱을 허용 목록에서 찾지 못했습니다.",
+        "No allowed app with that name."),
+    "config_unreadable": (
+        "config.json을 읽지 못해 저장하지 않았습니다.",
+        "Could not read config.json — nothing was saved."),
+    "save_failed": (
+        "config.json 저장에 실패했습니다. 원본은 그대로입니다.",
+        "Failed to save config.json — the original file is unchanged."),
+    "browse_unavailable": (
+        "파일 찾기는 Windows에서만 열립니다. 아래 칸에 .exe 전체 경로를 직접 입력하세요.",
+        "The file picker opens on Windows only. Type the full .exe path in the field below."),
+}
+
+
+def app_error_message(code: str, lang: str = "ko") -> str:
+    pair = APP_ERR_MESSAGES.get(str(code))
+    if not pair:
+        return _pick(lang, "저장하지 못했습니다.", "Could not save.")
+    return _pick(lang, pair[0], pair[1])
+
+
+def app_name_error(name) -> "str | None":
+    if not isinstance(name, str) or not APP_NAME_RE.match(name):
+        return "app_name_invalid"
+    return None
+
+
+def app_path_error(path) -> "str | None":
+    """v1.3.1: validate a .exe path for allowed_apps; error code or None."""
+    if not isinstance(path, str):
+        return "app_path_invalid"
+    p = path.strip()
+    if not p or "\x00" in p or "\r" in p or "\n" in p:
+        return "app_path_invalid"
+    segments = re.split(r"[\\/]", p)
+    base = segments[-1].strip().lower()
+    if not p.lower().endswith(".exe") or base == ".exe":
+        return "app_path_not_exe"
+    if base in BLOCKED_APP_BASENAMES:
+        return "app_blocked"
+    if not _WIN_ABS_PATH_RE.match(p):
+        return "app_path_relative"
+    if ".." in segments:
+        return "app_path_invalid"
+    return None
+
+
+def _replace_file(src: str, dst: Path) -> None:
+    """Atomic rename hook (tests replace this to simulate a failed save)."""
+    os.replace(src, dst)
 
 
 def check_health(host: str, port: int, timeout: float = 0.8):
@@ -297,6 +392,7 @@ def process_start_epoch(pid: int):
 class DashboardApp:
     def __init__(self, base_dir: Path, *, dry_run: bool = False):
         self.base_dir = base_dir
+        self.config_path = base_dir / "config.json"
         self.ui_dir = base_dir / "ui"
         self.index_path = self.ui_dir / "index.html"
         self.state_dir = base_dir / "state"
@@ -545,6 +641,7 @@ class DashboardApp:
                     "blocked_hotkeys": cfg["blocked_hotkeys"],
                 },
                 "token": self.token_meta(),
+                "allowed_apps": self.allowed_apps_snapshot(),
                 "logs": list(self.logs),
                 "meta": {
                     "max_logs": MAX_LOG_LINES,
@@ -554,6 +651,168 @@ class DashboardApp:
                 },
             }
         return payload
+
+    # ------------------------------------------------------------------ allowed apps (v1.3.1)
+    def _read_raw_config(self):
+        """Return the whole config.json as a dict, or None when unreadable."""
+        try:
+            raw = json.loads(self.config_path.read_text(encoding="utf-8-sig"))
+        except Exception:
+            return None
+        return raw if isinstance(raw, dict) else None
+
+    def allowed_apps_snapshot(self) -> list:
+        """Normalised allowed_apps list for the UI / /api/status."""
+        raw = self._read_raw_config()
+        allowed = None
+        if raw is not None:
+            allowed = raw.get("allowed_apps")
+        if not isinstance(allowed, dict):
+            allowed = self.config.get("allowed_apps")
+        out = []
+        if isinstance(allowed, dict):
+            for name, spec in allowed.items():
+                if isinstance(spec, str):
+                    path, args = spec, []
+                elif isinstance(spec, dict):
+                    path = spec.get("path") if isinstance(spec.get("path"), str) else ""
+                    raw_args = spec.get("args")
+                    args = [str(a) for a in raw_args] if isinstance(raw_args, list) else []
+                else:
+                    path, args = "", []
+                issue = app_path_error(path)
+                out.append({"name": str(name), "path": path, "args": args,
+                            "blocked": issue is not None, "issue": issue})
+        return out
+
+    def _atomic_write_config(self, raw: dict):
+        """Write config.json atomically (temp file in the same folder +
+        os.replace). Returns (ok, error_code). The caller has already merged
+        its change into raw; nothing else on disk is touched."""
+        tmp = None
+        try:
+            mode = None
+            try:
+                mode = self.config_path.stat().st_mode & 0o777
+            except OSError:
+                pass
+            self.base_dir.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix=".config.", suffix=".tmp",
+                                       dir=str(self.base_dir))
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                json.dump(raw, fh, ensure_ascii=False, indent=2)
+                fh.write("\n")
+                fh.flush()
+                try:
+                    os.fsync(fh.fileno())
+                except OSError:
+                    pass
+            if mode is not None:
+                try:
+                    os.chmod(tmp, mode)
+                except OSError:
+                    pass
+            _replace_file(tmp, self.config_path)
+            tmp = None
+            return True, None
+        except Exception:
+            return False, "save_failed"
+        finally:
+            if tmp is not None:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+
+    def add_allowed_app(self, name, path, lang: str = "ko") -> dict:
+        err = app_name_error(name)
+        if err is None:
+            err = app_path_error(path)
+        if err is not None:
+            return {"ok": False, "error": err, "message": app_error_message(err, lang)}
+        path = path.strip()
+        with self.lock:
+            raw = self._read_raw_config()
+            if raw is None:
+                msg = app_error_message("config_unreadable", lang)
+                return {"ok": False, "error": "config_unreadable", "message": msg}
+            allowed = raw.get("allowed_apps")
+            if not isinstance(allowed, dict):
+                allowed = {}
+            if name in allowed:
+                msg = app_error_message("app_exists", lang)
+                return {"ok": False, "error": "app_exists", "message": msg}
+            new_allowed = dict(allowed)
+            new_allowed[name] = path
+            raw["allowed_apps"] = new_allowed
+            ok, werr = self._atomic_write_config(raw)
+            if not ok:
+                msg = app_error_message(werr, lang)
+                return {"ok": False, "error": werr, "message": msg}
+            self.config["allowed_apps"] = new_allowed
+        self.add_log(f"허용된 앱 추가: {name} → {path}",
+                     f"Allowed app added: {name} → {path}", "ok")
+        self.dash_log(f"allowed_app add name={name} path={path}")
+        return {"ok": True, "allowed_apps": self.allowed_apps_snapshot()}
+
+    def delete_allowed_app(self, name, lang: str = "ko") -> dict:
+        if not isinstance(name, str) or not name:
+            return {"ok": False, "error": "app_not_found",
+                    "message": app_error_message("app_not_found", lang)}
+        with self.lock:
+            raw = self._read_raw_config()
+            if raw is None:
+                msg = app_error_message("config_unreadable", lang)
+                return {"ok": False, "error": "config_unreadable", "message": msg}
+            allowed = raw.get("allowed_apps")
+            if not isinstance(allowed, dict) or name not in allowed:
+                msg = app_error_message("app_not_found", lang)
+                return {"ok": False, "error": "app_not_found", "message": msg}
+            new_allowed = {k: v for k, v in allowed.items() if k != name}
+            raw["allowed_apps"] = new_allowed
+            ok, werr = self._atomic_write_config(raw)
+            if not ok:
+                msg = app_error_message(werr, lang)
+                return {"ok": False, "error": werr, "message": msg}
+            self.config["allowed_apps"] = new_allowed
+        removed = allowed.get(name)
+        if isinstance(removed, dict):
+            removed = removed.get("path")
+        self.add_log(f"허용된 앱 삭제: {name} ({removed or ''})",
+                     f"Allowed app removed: {name} ({removed or ''})", "ok")
+        self.dash_log(f"allowed_app delete name={name}")
+        return {"ok": True, "allowed_apps": self.allowed_apps_snapshot()}
+
+    def browse_exe(self, lang: str = "ko") -> dict:
+        """v1.3.1: native Windows .exe picker (Tkinter filedialog)."""
+        if not IS_WIN:
+            return {"ok": False, "error": "browse_unavailable",
+                    "message": app_error_message("browse_unavailable", lang)}
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            try:
+                root.attributes("-topmost", True)
+            except Exception:
+                pass
+            root.update_idletasks()
+            selected = filedialog.askopenfilename(
+                parent=root,
+                title=_pick(lang, "허용할 앱 실행 파일 선택 (.exe)", "Choose an app executable (.exe)"),
+                filetypes=[(_pick(lang, "실행 파일", "Executable"), "*.exe"),
+                           (_pick(lang, "모든 파일", "All files"), "*.*")])
+            try:
+                root.destroy()
+            except Exception:
+                pass
+        except Exception:
+            return {"ok": False, "error": "browse_unavailable",
+                    "message": app_error_message("browse_unavailable", lang)}
+        if not selected:
+            return {"ok": False, "error": "cancelled"}
+        return {"ok": True, "path": os.path.normpath(selected)}
 
     # ------------------------------------------------------------------ monitor
     def kick(self) -> None:
@@ -1074,7 +1333,7 @@ class DashboardHTTPServer(ThreadingHTTPServer):
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
-    server_version = "PC-Bridge-Dashboard/1.3.0"
+    server_version = "PC-Bridge-Dashboard/1.3.1"
     sys_version = ""
     protocol_version = "HTTP/1.1"
 
@@ -1125,9 +1384,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
-    def _json(self, status: int, obj: dict) -> None:
+    def _json(self, status: int, obj: dict, extra=None) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8")
+        self._send(status, body, "application/json; charset=utf-8", extra)
+
+    def _reject_json(self, status: int, obj: dict) -> None:
+        """Early rejection before the body was read: close the connection too
+        (an explicit Connection: close header lets keep-alive clients notice
+        and reconnect cleanly)."""
+        self.close_connection = True
+        self._json(status, obj, {"Connection": "close"})
 
     def _read_json_body(self) -> dict:
         try:
@@ -1177,21 +1443,24 @@ class DashboardHandler(BaseHTTPRequestHandler):
     # -- POST ------------------------------------------------------------------
     def do_POST(self):
         app = self.app
+        # Early rejections happen before the request body is read: close the
+        # connection afterwards so the unread body can never be parsed as the
+        # next request on this keep-alive socket (v1.3.1).
         if not self._host_ok():
-            return self._json(403, {"ok": False, "error": "bad_host"})
+            return self._reject_json(403, {"ok": False, "error": "bad_host"})
         if not self._origin_ok():
-            return self._json(403, {"ok": False, "error": "bad_origin"})
+            return self._reject_json(403, {"ok": False, "error": "bad_origin"})
         if not self._sec_fetch_ok():
-            return self._json(403, {"ok": False, "error": "cross_site"})
+            return self._reject_json(403, {"ok": False, "error": "cross_site"})
         sent = self.headers.get("X-PC-Bridge-CSRF") or ""
         if not sent or not hmac.compare_digest(sent, app.csrf_token):
-            return self._json(403, {"ok": False, "error": "csrf_failed"})
+            return self._reject_json(403, {"ok": False, "error": "csrf_failed"})
         try:
             body = self._read_json_body()
         except OverflowError:
-            return self._json(413, {"ok": False, "error": "body_too_large"})
+            return self._reject_json(413, {"ok": False, "error": "body_too_large"})
         except Exception:
-            return self._json(400, {"ok": False, "error": "bad_json"})
+            return self._reject_json(400, {"ok": False, "error": "bad_json"})
 
         lang = "en" if body.get("lang") == "en" else "ko"
         path = urlsplit(self.path).path
@@ -1220,6 +1489,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if path == "/api/connect/copied":
             app.log_connect_copied()
             return self._json(200, {"ok": True})
+        if path == "/api/apps/add":
+            return self._json(200, app.add_allowed_app(body.get("name"), body.get("path"), lang))
+        if path == "/api/apps/delete":
+            return self._json(200, app.delete_allowed_app(body.get("name"), lang))
+        if path == "/api/apps/browse":
+            return self._json(200, app.browse_exe(lang))
         if path == "/api/bye":
             app.client_bye()
             return self._json(200, {"ok": True})
@@ -1376,7 +1651,7 @@ def main(argv=None) -> int:
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.0 — modern local dashboard")
+    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.1 — modern local dashboard")
     parser.add_argument("--base-dir", default=None, help="folder that contains server.py / ui/")
     parser.add_argument("--port", type=int, default=None, help=f"dashboard port (default {DEFAULT_PORT})")
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")

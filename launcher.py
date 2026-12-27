@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.0 — GUI launcher (Python standard library only, tkinter).
+"""PC-Bridge v1.3.1 — GUI launcher (Python standard library only, tkinter).
 
 A friendly, console-free control panel for the PC-Bridge local server:
 
@@ -43,7 +43,7 @@ from pathlib import Path
 from tkinter import font as tkfont
 
 APP_NAME = "PC-Bridge"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"

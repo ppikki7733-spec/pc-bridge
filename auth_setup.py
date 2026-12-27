@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.0 — 인증 토큰 1회 생성기.
+"""PC-Bridge v1.3.1 — 인증 토큰 1회 생성기.
 
 256-bit 랜덤 토큰(secrets.token_urlsafe(32))을 만들어 화면에 한 번만 표시하고,
 state/token.json 에는 SHA-256 해시와 생성/만료 시각만 저장한다 (원문은 절대 저장하지 않음).
@@ -82,7 +82,7 @@ def issue_token(base_dir, ttl_minutes=None, now=None):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.0 인증 토큰 생성 (해시만 저장)")
+    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.1 인증 토큰 생성 (해시만 저장)")
     parser.add_argument("--base-dir", default=None, help="state/token.json 기준 폴더 (기본: 이 파일 폴더)")
     parser.add_argument("--ttl-minutes", type=float, default=None,
                         help="토큰 유효기간(분). 기본은 config.json 의 token_ttl_minutes")
@@ -97,7 +97,7 @@ def main(argv=None) -> int:
         return 1
 
     print("=" * 64)
-    print(" PC-Bridge v1.3.0 — 새 인증 토큰이 생성되었습니다 (지금 한 번만 표시)")
+    print(" PC-Bridge v1.3.1 — 새 인증 토큰이 생성되었습니다 (지금 한 번만 표시)")
     print("=" * 64)
     print()
     print("   " + token)

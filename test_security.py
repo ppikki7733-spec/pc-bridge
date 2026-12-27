@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.0 — automated security test-suite (stdlib unittest, no GUI needed).
+"""PC-Bridge v1.3.1 — automated security test-suite (stdlib unittest, no GUI needed).
 
 Run:  python3 test_security.py      (Linux / macOS / Windows, Python 3.11+)
 Every test starts a real HTTP server on 127.0.0.1 with an ephemeral port and the
 MockBackend, then checks the security guarantees end-to-end.
+
+v1.3.1 adds live "allowed_apps" reload (config.json changes are applied on the
+next POST /app/launch without a restart — only allowed_apps is re-read,
+malformed/missing files keep the last known map, no other security setting is
+reloaded), the runtime launch guard (403 app_blocked for dangerous Windows
+executables, non-.exe and relative paths) and the dashboard allowed-apps API
+(add / delete / atomic config save / CSRF + Host + Origin checks).
 
 v1.2.4 adds binary / image direct upload to POST /files/write via the optional
 "content_base64" field: strict base64 (validate=True), max 10 MB decoded,
@@ -54,6 +61,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,6 +76,7 @@ if str(PKG_DIR) not in sys.path:
 
 import auth_setup  # noqa: E402
 import server  # noqa: E402
+import dashboard  # noqa: E402
 
 DEFAULT = object()
 EXPECTED_ROUTES = {
@@ -118,7 +127,8 @@ class Harness:
 
     def _start_server(self):
         self.core = server.SecurityCore(self.base, self.config, self.backend,
-                                        now_fn=self.now_fn)
+                                        now_fn=self.now_fn,
+                                        config_path=self.base / "config.json")
         self.httpd = server.create_server(self.config, self.core, port=0)
         self.port = self.httpd.server_address[1]
         self._wd_thread, self._wd_stop = server.start_watchdog(
@@ -655,12 +665,12 @@ class TestScreenshotScopeV12(BaseCase):
         import inspect
         import io
 
-        self.assertEqual(server.VERSION, "1.3.0")
-        self.assertIn("PC-Bridge v1.3.0", (PKG_DIR / "start.bat").read_text(encoding="utf-8"))
+        self.assertEqual(server.VERSION, "1.3.1")
+        self.assertIn("PC-Bridge v1.3.1", (PKG_DIR / "start.bat").read_text(encoding="utf-8"))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             server._print_banner(server.load_config(PKG_DIR / "config.json"), dry_run=True)
-        self.assertIn("PC-Bridge v1.3.0", buf.getvalue())
+        self.assertIn("PC-Bridge v1.3.1", buf.getvalue())
         backend = server.MockBackend()
         # no-argument call (v1.0/v1.1 style) still works and defaults to full
         image = backend.capture_screen()
@@ -2228,7 +2238,7 @@ class TestSlidingConfigAndBanner(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             server._print_banner({**base_cfg, "sliding_token_ttl": True}, dry_run=True)
-        self.assertIn("PC-Bridge v1.3.0", buf.getvalue())
+        self.assertIn("PC-Bridge v1.3.1", buf.getvalue())
         self.assertIn("슬라이딩 만료: 켜짐(사용 시 자동 연장)", buf.getvalue())
 
         buf = io.StringIO()
@@ -2482,6 +2492,502 @@ class TestFullCaptureMonitorsV123(unittest.TestCase):
                                                 {"left": 0, "top": 0, "width": 320, "height": 180}])):
             b.capture_screen(scope="window")
         self.assertEqual(log, [{"left": 0, "top": 0, "width": 160, "height": 90}])
+
+
+# ==============================================================================
+# 12. v1.3.1 allowed_apps live reload + runtime launch guard
+# ==============================================================================
+DANGEROUS_APP_BASENAMES = [
+    "cmd.exe", "powershell.exe", "pwsh.exe", "wt.exe", "windowsterminal.exe",
+    "regedit.exe", "reg.exe", "taskmgr.exe", "explorer.exe", "mmc.exe",
+    "control.exe", "rundll32.exe", "cscript.exe", "wscript.exe", "mshta.exe",
+    "schtasks.exe", "net.exe", "sc.exe", "diskpart.exe", "bcdedit.exe",
+    "certutil.exe", "bitsadmin.exe", "psexec.exe", "systemsettings.exe",
+    "immersivecontrolpanel.exe",
+]
+
+
+class LiveReloadBase(BaseCase):
+    def setUp(self):
+        super().setUp()
+        self._raw = json.loads((self.h.base / "config.json").read_text(encoding="utf-8"))
+
+    def write_config(self, allowed_apps=None, **extra):
+        raw = copy.deepcopy(self._raw)
+        if allowed_apps is not None:
+            raw["allowed_apps"] = allowed_apps
+        raw.update(extra)
+        path = self.h.base / "config.json"
+        path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+        return raw
+
+
+class TestAppLaunchLiveReload(LiveReloadBase):
+    def test_config_change_adds_app_without_restart(self):
+        h = self.h
+        self.assertEqual(h.config["allowed_apps"], {})
+        self.write_config({"capcut": "C:\\Program Files\\CapCut\\CapCut.exe"})
+        status, body = h.request("POST", "/app/launch", body={"app": "capcut"})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["pid"], 4242)
+        self.assertEqual(h.backend.actions[-1],
+                         ("launch", "C:\\Program Files\\CapCut\\CapCut.exe", ()))
+        self.assertIn("capcut", h.core.config["allowed_apps"])
+
+    def test_config_change_removes_app_without_restart(self):
+        h = self.h
+        self.write_config({"capcut": "C:\\Program Files\\CapCut\\CapCut.exe"})
+        status, _ = h.request("POST", "/app/launch", body={"app": "capcut"})
+        self.assertEqual(status, 200)
+        before = len(h.backend.actions)
+        self.write_config({})
+        status, body = h.request("POST", "/app/launch", body={"app": "capcut"})
+        self.assertEqual(status, 403)
+        self.assertEqual(body["error"], "app_not_allowed")
+        self.assertEqual(len(h.backend.actions), before)
+        self.assertNotIn("capcut", h.core.config["allowed_apps"])
+
+    def test_struct_entry_with_args_is_reloaded(self):
+        self.write_config({"notes2": {"path": "C:\\Apps\\safe.exe", "args": ["--safe"]}})
+        status, _ = self.h.request("POST", "/app/launch", body={"app": "notes2"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.h.backend.actions[-1],
+                         ("launch", "C:\\Apps\\safe.exe", ("--safe",)))
+
+    def test_malformed_json_or_shape_keeps_last_known_apps(self):
+        h = self.h
+        good = {"notepad": "C:\\Windows\\System32\\notepad.exe"}
+        self.write_config(good)
+        self.assertEqual(h.request("POST", "/app/launch", body={"app": "notepad"})[0], 200)
+
+        path = h.base / "config.json"
+        path.write_text("{ this is not json", encoding="utf-8")
+        self.assertEqual(h.request("POST", "/app/launch", body={"app": "notepad"})[0], 200)
+
+        self.write_config(["not", "a", "dict"])
+        self.assertEqual(h.request("POST", "/app/launch", body={"app": "notepad"})[0], 200)
+
+        self.write_config({"notepad": ""})          # empty path -> invalid map
+        self.assertEqual(h.request("POST", "/app/launch", body={"app": "notepad"})[0], 200)
+
+        self.write_config({"notepad": {"path": "C:\\Windows\\System32\\notepad.exe",
+                                       "args": "not-a-list"}})
+        self.assertEqual(h.request("POST", "/app/launch", body={"app": "notepad"})[0], 200)
+
+        # deleted file: keep the last known map (fail-safe)
+        path.unlink()
+        self.assertEqual(h.request("POST", "/app/launch", body={"app": "notepad"})[0], 200)
+
+        # the file comes back with a different map -> applied at once
+        self.write_config({})
+        status, body = h.request("POST", "/app/launch", body={"app": "notepad"})
+        self.assertEqual(status, 403)
+        self.assertEqual(body["error"], "app_not_allowed")
+
+    def test_only_allowed_apps_is_reloaded(self):
+        h = self.h
+        before = copy.deepcopy(h.core.config)
+        raw = copy.deepcopy(self._raw)
+        raw["allowed_apps"] = {"notepad": "C:\\Windows\\System32\\notepad.exe"}
+        raw["allow_all_windows"] = not before["allow_all_windows"]
+        raw["blocked_window_keywords"] = []
+        raw["allowed_window_keywords"] = ["Hacked"]
+        raw["token_ttl_minutes"] = 1
+        raw["idle_timeout_minutes"] = 1
+        (h.base / "config.json").write_text(json.dumps(raw, indent=2), encoding="utf-8")
+        self.assertEqual(h.request("POST", "/app/launch", body={"app": "notepad"})[0], 200)
+        self.assertEqual(h.core.config["allow_all_windows"], before["allow_all_windows"])
+        self.assertEqual(h.core.config["blocked_window_keywords"],
+                         before["blocked_window_keywords"])
+        self.assertEqual(h.core.config["allowed_window_keywords"],
+                         before["allowed_window_keywords"])
+        self.assertEqual(h.core.config["token_ttl_minutes"], before["token_ttl_minutes"])
+        self.assertEqual(h.core.config["idle_timeout_minutes"],
+                         before["idle_timeout_minutes"])
+        # blocked windows still win
+        h.backend.window_title, h.backend.process = "PowerShell", "powershell.exe"
+        self.assertFalse(h.core.window_status()["allowed"])
+
+    def test_memory_only_change_is_not_overwritten_by_unchanged_file(self):
+        h = self.h
+        h.config["allowed_apps"] = {"memo": "C:\\Apps\\memo.exe"}
+        # the file on disk is still {} — no change -> the in-memory map is used
+        status, _ = h.request("POST", "/app/launch", body={"app": "memo"})
+        self.assertEqual(status, 200)
+        self.assertEqual(h.backend.actions[-1], ("launch", "C:\\Apps\\memo.exe", ()))
+        self.assertIn("memo", h.core.config["allowed_apps"])
+
+    def test_security_core_without_config_path_never_reads_disk(self):
+        with tempfile.TemporaryDirectory(prefix="pcbridge-nopath-") as tmp:
+            base = Path(tmp)
+            cfg = copy.deepcopy(server.DEFAULT_CONFIG)
+            cfg["work_dir"] = str(base / "work")
+            cfg["allowed_apps"] = {}
+            cfg_path = base / "config.json"
+            cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+            core = server.SecurityCore(base, server.load_config(cfg_path), server.MockBackend())
+            cfg["allowed_apps"] = {"capcut": "C:\\Program Files\\CapCut\\CapCut.exe"}
+            cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+            self.assertEqual(core.get_allowed_apps(), {})
+
+
+class TestAppLaunchRuntimeGuard(BaseCase):
+    def test_every_dangerous_basename_is_blocked(self):
+        h = self.h
+        h.config["allowed_apps"] = {
+            f"bad{i}": "C:\\Windows\\System32\\" + name
+            for i, name in enumerate(DANGEROUS_APP_BASENAMES)
+        }
+        for i, name in enumerate(DANGEROUS_APP_BASENAMES):
+            status, body = h.request("POST", "/app/launch", body={"app": f"bad{i}"})
+            self.assertEqual(status, 403, name)
+            self.assertEqual(body["error"], "app_blocked", name)
+        self.assertEqual(h.backend.actions, [])
+
+    def test_blacklist_is_case_insensitive_and_uses_basename(self):
+        h = self.h
+        h.config["allowed_apps"] = {
+            "a": "C:\\Windows\\System32\\CMD.EXE",
+            "b": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\PowerShell.EXE",
+            "c": "D:/Tools/RegEdit.exe",
+            "d": "C:\\Windows\\explorer.exe",
+        }
+        for key in "abcd":
+            status, body = h.request("POST", "/app/launch", body={"app": key})
+            self.assertEqual(status, 403, key)
+            self.assertEqual(body["error"], "app_blocked", key)
+        self.assertEqual(h.backend.actions, [])
+
+    def test_non_exe_relative_and_malformed_paths_are_blocked(self):
+        h = self.h
+        h.config["allowed_apps"] = {
+            "bat": "C:\\Tools\\run.bat",
+            "ps1": "C:\\Tools\\run.ps1",
+            "cmd": "C:\\Tools\\run.cmd",
+            "lnk": "C:\\Tools\\app.lnk",
+            "rel": "notepad.exe",
+            "rel2": ".\\capcut.exe",
+            "rel3": "..\\..\\Windows\\System32\\notepad.exe",
+            "bare": "C:\\Tools\\.exe",
+            "nul": "C:\\Tools\\bad\x00.exe",
+            "newline": "C:\\Tools\\bad\n.exe",
+        }
+        for key in h.config["allowed_apps"]:
+            status, body = h.request("POST", "/app/launch", body={"app": key})
+            self.assertEqual(status, 403, key)
+            self.assertEqual(body["error"], "app_blocked", key)
+        self.assertEqual(h.backend.actions, [])
+
+    def test_safe_windows_exe_paths_still_launch(self):
+        h = self.h
+        h.config["allowed_apps"] = {
+            "capcut": "C:\\Program Files\\CapCut\\CapCut.exe",
+            "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+            "unc": "\\\\fileserver\\share\\tools\\safe.exe",
+        }
+        for key in ("capcut", "chrome", "unc"):
+            status, _ = h.request("POST", "/app/launch", body={"app": key})
+            self.assertEqual(status, 200, key)
+        self.assertEqual(h.backend.actions[-1],
+                         ("launch", "\\\\fileserver\\share\\tools\\safe.exe", ()))
+
+
+# ==============================================================================
+# 13. v1.3.1 dashboard allowed-apps API (add / delete / atomic save / CSRF)
+# ==============================================================================
+class DashHarness:
+    """Real dashboard HTTP server on 127.0.0.1 with a temporary config.json."""
+
+    def __init__(self):
+        self._tmp = tempfile.TemporaryDirectory(prefix="pcbridge-dash-")
+        self.base = Path(self._tmp.name)
+        (self.base / "ui").mkdir()
+        shutil.copyfile(PKG_DIR / "ui" / "index.html", self.base / "ui" / "index.html")
+        shutil.copyfile(PKG_DIR / "config.json", self.base / "config.json")
+        self.config_path = self.base / "config.json"
+        self.app = dashboard.DashboardApp(self.base, dry_run=True)
+        self.httpd, self.port = dashboard.bind_dashboard(self.app, 0)
+        self.app.httpd = self.httpd
+        self.app.port = self.port
+        self.thread = threading.Thread(target=self.httpd.serve_forever,
+                                       kwargs={"poll_interval": 0.05}, daemon=True)
+        self.thread.start()
+        self.csrf = self._read_csrf()
+
+    def _read_csrf(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", "/", headers={"Host": f"127.0.0.1:{self.port}"})
+        resp = conn.getresponse()
+        html = resp.read().decode("utf-8")
+        conn.close()
+        m = re.search(r'<meta name="csrf-token" content="([^"]+)"', html)
+        assert m, "csrf meta missing"
+        return m.group(1)
+
+    def request(self, method, path, body=None, csrf=True, origin=None, host=None, sfs=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        headers = {"Host": host if host is not None else f"127.0.0.1:{self.port}"}
+        payload = None
+        if method == "POST":
+            headers["Origin"] = origin if origin is not None else f"http://127.0.0.1:{self.port}"
+            if csrf is True:
+                headers["X-PC-Bridge-CSRF"] = self.csrf
+            elif csrf:
+                headers["X-PC-Bridge-CSRF"] = csrf
+            if sfs is not None:
+                headers["Sec-Fetch-Site"] = sfs
+            payload = json.dumps(body or {}).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        try:
+            conn.request(method, path, body=payload, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+            status = resp.status
+        finally:
+            conn.close()
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except Exception:
+            data = {"_raw": raw.decode("utf-8", "replace")}
+        return status, data
+
+    def raw_config(self):
+        return json.loads(self.config_path.read_text(encoding="utf-8"))
+
+    def close(self):
+        try:
+            self.httpd.shutdown()
+        except Exception:
+            pass
+        try:
+            self.httpd.server_close()
+        except Exception:
+            pass
+        try:
+            self.thread.join(timeout=2)
+        except Exception:
+            pass
+        try:
+            if getattr(self.app, "_dash_log_file", None) is not None:
+                self.app._dash_log_file.close()
+                self.app._dash_log_file = None
+        except Exception:
+            pass
+        self._tmp.cleanup()
+
+
+class TestDashboardAllowedAppsAPI(unittest.TestCase):
+    def setUp(self):
+        self.d = DashHarness()
+        self.addCleanup(self.d.close)
+        self.before = self.d.raw_config()
+
+    # ---- CSRF / Host / Origin --------------------------------------------
+    def test_post_without_or_wrong_csrf_is_rejected(self):
+        body = {"name": "capcut", "path": "C:\\Program Files\\CapCut\\CapCut.exe"}
+        status, data = self.d.request("POST", "/api/apps/add", body, csrf=False)
+        self.assertEqual(status, 403)
+        self.assertEqual(data["error"], "csrf_failed")
+        status, data = self.d.request("POST", "/api/apps/add", body, csrf="wrong-token")
+        self.assertEqual(status, 403)
+        self.assertEqual(data["error"], "csrf_failed")
+        status, data = self.d.request("POST", "/api/apps/delete", {"name": "chrome"}, csrf=False)
+        self.assertEqual(status, 403)
+        status, data = self.d.request("POST", "/api/apps/browse", {}, csrf=False)
+        self.assertEqual(status, 403)
+        self.assertEqual(self.d.raw_config(), self.before)
+
+    def test_bad_origin_host_and_cross_site_are_rejected(self):
+        body = {"name": "capcut", "path": "C:\\Program Files\\CapCut\\CapCut.exe"}
+        status, data = self.d.request("POST", "/api/apps/add", body, origin="http://evil.example")
+        self.assertEqual(status, 403)
+        self.assertEqual(data["error"], "bad_origin")
+        status, data = self.d.request("POST", "/api/apps/add", body, host="evil.example")
+        self.assertEqual(status, 403)
+        self.assertEqual(data["error"], "bad_host")
+        status, data = self.d.request("POST", "/api/apps/add", body, sfs="cross-site")
+        self.assertEqual(status, 403)
+        self.assertEqual(data["error"], "cross_site")
+        self.assertEqual(self.d.raw_config(), self.before)
+
+    def test_rejected_post_closes_socket_so_body_is_not_parsed_as_next_request(self):
+        # A 403 returned before the body is read must close the keep-alive
+        # connection; otherwise the unread JSON body would be parsed as the
+        # next request line on that socket.
+        conn = http.client.HTTPConnection("127.0.0.1", self.d.port, timeout=10)
+        body = json.dumps({"name": "capcut",
+                           "path": "C:\\Program Files\\CapCut\\CapCut.exe"}).encode("utf-8")
+        headers = {"Host": f"127.0.0.1:{self.d.port}",
+                   "Origin": f"http://127.0.0.1:{self.d.port}",
+                   "Content-Type": "application/json"}
+        conn.request("POST", "/api/apps/add", body=body, headers=headers)  # no CSRF header
+        resp = conn.getresponse()
+        resp.read()
+        self.assertEqual(resp.status, 403)
+        # the same connection object reconnects and the next legitimate request works
+        headers["X-PC-Bridge-CSRF"] = self.d.csrf
+        conn.request("POST", "/api/apps/add", body=body, headers=headers)
+        resp2 = conn.getresponse()
+        data = json.loads(resp2.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp2.status, 200)
+        self.assertTrue(data["ok"], data)
+
+    # ---- add / delete ------------------------------------------------------
+    def test_add_app_saves_config_atomically_and_returns_list(self):
+        status, data = self.d.request(
+            "POST", "/api/apps/add",
+            {"name": "capcut", "path": "C:\\Program Files\\CapCut\\CapCut.exe"})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"], data)
+        names = [a["name"] for a in data["allowed_apps"]]
+        self.assertIn("capcut", names)
+        raw = self.d.raw_config()
+        self.assertEqual(raw["allowed_apps"]["capcut"], "C:\\Program Files\\CapCut\\CapCut.exe")
+        for key, value in self.before.items():
+            if key != "allowed_apps":
+                self.assertEqual(raw[key], value, key)
+        self.assertEqual(set(raw["allowed_apps"]), set(self.before["allowed_apps"]) | {"capcut"})
+        leftovers = [p.name for p in self.d.base.iterdir() if p.name.endswith(".tmp")]
+        self.assertEqual(leftovers, [])
+        loaded = server.load_config(self.d.config_path)
+        self.assertEqual(loaded["allowed_apps"]["capcut"],
+                         "C:\\Program Files\\CapCut\\CapCut.exe")
+        log_text = (self.d.base / "logs" / "dashboard.log").read_text(encoding="utf-8")
+        self.assertIn("capcut", log_text)
+
+    def test_delete_app_removes_only_that_entry(self):
+        status, data = self.d.request("POST", "/api/apps/delete", {"name": "notepad"})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"], data)
+        raw = self.d.raw_config()
+        self.assertNotIn("notepad", raw["allowed_apps"])
+        self.assertIn("chrome", raw["allowed_apps"])
+        self.assertIn("edge", raw["allowed_apps"])
+        self.assertEqual([a["name"] for a in data["allowed_apps"]], ["chrome", "edge"])
+        status, data = self.d.request("POST", "/api/apps/delete", {"name": "notepad"})
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["error"], "app_not_found")
+
+    def test_status_lists_allowed_apps_and_flags_blocked_ones(self):
+        status, data = self.d.request("GET", "/api/status")
+        self.assertEqual(status, 200)
+        apps = {a["name"]: a for a in data["allowed_apps"]}
+        self.assertEqual(set(apps), {"chrome", "edge", "notepad"})
+        self.assertFalse(apps["chrome"]["blocked"])
+        self.assertEqual(apps["notepad"]["path"], "C:\\Windows\\System32\\notepad.exe")
+        raw = self.d.raw_config()
+        raw["allowed_apps"]["evil"] = "C:\\Windows\\System32\\cmd.exe"
+        self.d.config_path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+        status, data = self.d.request("GET", "/api/status")
+        apps = {a["name"]: a for a in data["allowed_apps"]}
+        self.assertTrue(apps["evil"]["blocked"])
+        self.assertEqual(apps["evil"]["issue"], "app_blocked")
+
+    def test_duplicate_name_is_refused(self):
+        status, data = self.d.request("POST", "/api/apps/add",
+                                       {"name": "chrome", "path": "C:\\Tools\\other.exe"})
+        self.assertEqual(status, 200)
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["error"], "app_exists")
+        self.assertEqual(self.d.raw_config()["allowed_apps"]["chrome"],
+                         self.before["allowed_apps"]["chrome"])
+
+    def test_invalid_names_are_refused(self):
+        for bad in ["", " ", "a b", "한글", "cap.cut", "../x", "a" * 41, "a/b", None, 123, "a\nb"]:
+            status, data = self.d.request("POST", "/api/apps/add",
+                                           {"name": bad, "path": "C:\\Tools\\ok.exe"})
+            self.assertEqual(status, 200, repr(bad))
+            self.assertFalse(data["ok"], repr(bad))
+            self.assertEqual(data["error"], "app_name_invalid", repr(bad))
+        self.assertEqual(self.d.raw_config(), self.before)
+
+    def test_dangerous_non_exe_and_relative_paths_are_refused(self):
+        cases = []
+        for name in DANGEROUS_APP_BASENAMES:
+            cases.append(("C:\\Windows\\System32\\" + name, "app_blocked"))
+        cases += [
+            ("C:\\Windows\\System32\\CMD.EXE", "app_blocked"),
+            ("D:/Tools/RegEdit.exe", "app_blocked"),
+            ("C:\\Tools\\run.bat", "app_path_not_exe"),
+            ("C:\\Tools\\run.ps1", "app_path_not_exe"),
+            ("C:\\Tools\\run.cmd", "app_path_not_exe"),
+            ("C:\\Tools\\app.lnk", "app_path_not_exe"),
+            ("C:\\Tools\\.exe", "app_path_not_exe"),
+            ("notepad.exe", "app_path_relative"),
+            (".\\capcut.exe", "app_path_relative"),
+            ("..\\Tools\\x.exe", "app_path_relative"),
+            ("C:\\Tools\\..\\Windows\\notepad.exe", "app_path_invalid"),
+            ("C:\\Tools\\a\x00b.exe", "app_path_invalid"),
+            ("C:\\Tools\\a\nb.exe", "app_path_invalid"),
+            ("", "app_path_invalid"),
+            ("   ", "app_path_invalid"),
+            (None, "app_path_invalid"),
+        ]
+        for i, (path, expected) in enumerate(cases):
+            status, data = self.d.request("POST", "/api/apps/add",
+                                           {"name": f"app{i}", "path": path})
+            self.assertEqual(status, 200, path)
+            self.assertFalse(data["ok"], path)
+            self.assertEqual(data["error"], expected, repr(path))
+        self.assertEqual(self.d.raw_config(), self.before)
+
+    def test_atomic_save_failure_leaves_original_file_intact(self):
+        original_bytes = self.d.config_path.read_bytes()
+        calls = []
+        orig_replace = dashboard._replace_file
+
+        def boom(src, dst):
+            calls.append((src, dst))
+            raise OSError("disk full")
+
+        dashboard._replace_file = boom
+        try:
+            status, data = self.d.request(
+                "POST", "/api/apps/add",
+                {"name": "capcut", "path": "C:\\Program Files\\CapCut\\CapCut.exe"})
+        finally:
+            dashboard._replace_file = orig_replace
+        self.assertEqual(status, 200)
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["error"], "save_failed")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.d.config_path.read_bytes(), original_bytes)
+        leftovers = [p.name for p in self.d.base.iterdir() if p.name.endswith(".tmp")]
+        self.assertEqual(leftovers, [])
+
+    def test_unreadable_config_refuses_save(self):
+        self.d.config_path.write_text("{broken", encoding="utf-8")
+        status, data = self.d.request(
+            "POST", "/api/apps/add",
+            {"name": "capcut", "path": "C:\\Program Files\\CapCut\\CapCut.exe"})
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["error"], "config_unreadable")
+        self.assertEqual(self.d.config_path.read_text(encoding="utf-8"), "{broken")
+
+    def test_browse_returns_json_and_is_unavailable_off_windows(self):
+        status, data = self.d.request("POST", "/api/apps/browse", {})
+        self.assertEqual(status, 200)
+        if not dashboard.IS_WIN:
+            self.assertFalse(data["ok"])
+            self.assertEqual(data["error"], "browse_unavailable")
+            self.assertTrue(data.get("message"))
+
+    def test_version_is_1_3_1(self):
+        self.assertEqual(server.VERSION, "1.3.1")
+        self.assertEqual(dashboard.APP_VERSION, "1.3.1")
+        self.assertIn('VERSION = "1.3.1"',
+                      (PKG_DIR / "server.py").read_text(encoding="utf-8"))
+        self.assertIn('APP_VERSION = "1.3.1"',
+                      (PKG_DIR / "dashboard.py").read_text(encoding="utf-8"))
+        status, data = self.d.request("GET", "/api/ping")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["version"], "1.3.1")
+        status, data = self.d.request("GET", "/api/status")
+        self.assertEqual(data["app"]["version"], "1.3.1")
+        html = (PKG_DIR / "ui" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("v1.3.0", html)
+        self.assertIn("__PCBRIDGE_VERSION__", html)
 
 
 if __name__ == "__main__":

@@ -1,11 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.0 — hardened local PC remote-control HTTP server.
+"""PC-Bridge v1.3.1 — hardened local PC remote-control HTTP server.
 
 Designed for Windows 10 (including Enterprise LTSC) and Windows 11.
 Uses only the Python standard library for the HTTP layer plus a few minimal
 packages (mss, pyautogui, pyperclip, Pillow, pynput) loaded lazily inside the
 Windows backend. On Linux it runs with --dry-run (MockBackend) for tests.
+
+v1.3.1 lets the dashboard manage config.json "allowed_apps" (add / delete)
+and the server applies the change on the very next POST /app/launch without a
+restart: when config.json has changed on disk (mtime_ns / size / inode), ONLY
+the "allowed_apps" map is re-read (a missing or malformed file keeps the last
+known map, and no other security setting is ever reloaded). In addition, a
+dangerous Windows executable (cmd.exe, powershell.exe, pwsh.exe, wt.exe,
+windowsterminal.exe, regedit.exe, reg.exe, taskmgr.exe, explorer.exe, mmc.exe,
+control.exe, rundll32.exe, cscript.exe, wscript.exe, mshta.exe, schtasks.exe,
+net.exe, sc.exe, diskpart.exe, bcdedit.exe, certutil.exe, bitsadmin.exe,
+psexec.exe, systemsettings.exe, immersivecontrolpanel.exe), a path that is
+not an .exe, or a relative path is refused at launch time with
+403 app_blocked even when it is listed in allowed_apps.
 
 v1.3.0 adds a modern local web dashboard (dashboard.py + ui/index.html +
 start-ui.bat, Python stdlib only), keeps the earlier Tkinter launcher
@@ -119,7 +132,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 # ---- hard limits (not configurable on purpose) -------------------------------
 NONCE_WINDOW_SECONDS = 60          # allowed clock skew for X-Timestamp
@@ -140,6 +153,17 @@ BINARY_UPLOAD_EXTENSIONS = frozenset({
     ".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf",
     ".txt", ".csv", ".json", ".html",
     ".mp3", ".wav", ".mp4",
+})
+# v1.3.1: dangerous executables that can never be launched through
+# POST /app/launch, even if they appear in config.json allowed_apps.
+# Compared against the lowercase basename (last \ or / path segment).
+BLOCKED_APP_BASENAMES = frozenset({
+    "cmd.exe", "powershell.exe", "pwsh.exe", "wt.exe", "windowsterminal.exe",
+    "regedit.exe", "reg.exe", "taskmgr.exe", "explorer.exe", "mmc.exe",
+    "control.exe", "rundll32.exe", "cscript.exe", "wscript.exe", "mshta.exe",
+    "schtasks.exe", "net.exe", "sc.exe", "diskpart.exe", "bcdedit.exe",
+    "certutil.exe", "bitsadmin.exe", "psexec.exe", "systemsettings.exe",
+    "immersivecontrolpanel.exe",
 })
 MAX_TYPE_CHARS = 2000
 MAX_HOTKEY_KEYS = 6
@@ -337,6 +361,64 @@ def load_config(path) -> dict:
         else:
             raise ConfigError(f"allowed_apps[{name}] must be a string or an object")
     return cfg
+
+
+def validate_allowed_apps(value):
+    """v1.3.1: validate an allowed_apps map; return a clean dict or None.
+
+    Same shape rules as load_config(). Used for the live re-read of
+    config.json during POST /app/launch: anything malformed returns None so
+    the caller keeps the previously loaded map (fail-safe)."""
+    if not isinstance(value, dict):
+        return None
+    out = {}
+    for name, spec in value.items():
+        if not isinstance(name, str) or not name.strip():
+            return None
+        if isinstance(spec, str):
+            if not spec.strip():
+                return None
+            out[name] = spec
+        elif isinstance(spec, dict):
+            path = spec.get("path")
+            if not isinstance(path, str) or not path.strip():
+                return None
+            args = spec.get("args", [])
+            if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+                return None
+            clean = {"path": path}
+            if "args" in spec:
+                clean["args"] = list(args)
+            out[name] = clean
+        else:
+            return None
+    return out
+
+
+_WIN_ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\[^\\/])")
+
+
+def app_path_block_reason(path):
+    """v1.3.1 runtime check for a path about to be launched via /app/launch.
+
+    Returns None when launchable, else a short reason code:
+      "invalid"      — not a usable string / contains a NUL byte
+      "not_exe"      — does not end with .exe
+      "not_absolute" — relative path (must be C:\\... or \\\\server\\...)
+      "blocked_exe"  — dangerous Windows executable basename
+    """
+    if not isinstance(path, str) or not path.strip() or "\x00" in path \
+            or "\r" in path or "\n" in path:
+        return "invalid"
+    p = path.strip()
+    base = re.split(r"[\\/]", p)[-1].strip().lower()
+    if not base.endswith(".exe") or base == ".exe":
+        return "not_exe"
+    if base in BLOCKED_APP_BASENAMES:
+        return "blocked_exe"
+    if not _WIN_ABS_PATH_RE.match(p):
+        return "not_absolute"
+    return None
 
 
 def is_loopback_host(host: str) -> bool:
@@ -870,11 +952,15 @@ class WindowsBackend:
 # Security core (auth, nonce cache, rate limit, lockout, window policy, audit)
 # ------------------------------------------------------------------------------
 class SecurityCore:
-    def __init__(self, base_dir, config, backend, now_fn=time.time):
+    def __init__(self, base_dir, config, backend, now_fn=time.time, config_path=None):
         self.base_dir = Path(base_dir)
         self.config = config
         self.backend = backend
         self.now = now_fn
+        # v1.3.1: when given, config.json is watched for changes so that ONLY
+        # "allowed_apps" can be re-read live before every /app/launch.
+        self.config_path = Path(config_path) if config_path else None
+        self._allowed_apps_sig = self._config_signature()
         self.state_dir = self.base_dir / "state"
         self.logs_dir = self.base_dir / "logs"
         self.token_path = self.state_dir / "token.json"
@@ -894,6 +980,53 @@ class SecurityCore:
         self._token_cache = None
         self._token_cache_id = None
         self._token_disk_expires_at = None
+
+    # -- allowed_apps live reload (v1.3.1) -----------------------------------
+    def _config_signature(self):
+        """(mtime_ns, size, inode) of config.json, or None when unreadable."""
+        if self.config_path is None:
+            return None
+        try:
+            st = self.config_path.stat()
+        except OSError:
+            return None
+        return (int(st.st_mtime_ns), int(st.st_size), int(st.st_ino))
+
+    def get_allowed_apps(self) -> dict:
+        """Return the current allowed_apps map, re-reading config.json if it changed.
+
+        v1.3.1: called by POST /app/launch. When this core was created with a
+        config_path and the file's (mtime_ns, size, inode) differs from the
+        last look, ONLY the "allowed_apps" key is re-read and validated:
+          * file missing/unreadable   -> keep the last known map (fail-safe)
+          * JSON error / bad shape    -> keep the last known map
+          * every other config key    -> never touched (e.g. blocked_window_
+            keywords, token_ttl_minutes, allow_all_windows stay as loaded)
+        Without a config_path (unit tests that mutate core.config in memory)
+        the in-memory map is returned unchanged.
+        """
+        with self._lock:
+            if self.config_path is None:
+                allowed = self.config.get("allowed_apps") or {}
+                return dict(allowed) if isinstance(allowed, dict) else {}
+            sig = self._config_signature()
+            if sig is None:
+                # missing right now: keep the previous value; remember that we
+                # saw it missing so a file that reappears is re-read.
+                self._allowed_apps_sig = None
+            elif sig != self._allowed_apps_sig:
+                reloaded = None
+                try:
+                    raw = json.loads(self.config_path.read_text(encoding="utf-8-sig"))
+                    if isinstance(raw, dict):
+                        reloaded = validate_allowed_apps(raw.get("allowed_apps"))
+                except (OSError, ValueError, UnicodeDecodeError):
+                    reloaded = None
+                self._allowed_apps_sig = sig
+                if reloaded is not None:
+                    self.config["allowed_apps"] = reloaded
+            allowed = self.config.get("allowed_apps") or {}
+            return dict(allowed) if isinstance(allowed, dict) else {}
 
     # -- pause / revoke state --------------------------------------------------
     def is_paused(self) -> bool:
@@ -1935,7 +2068,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if not isinstance(app, str) or not app:
             self._fail(core, remote, 400, "invalid_app", action="app_launch")
             return
-        allowed_apps = core.config.get("allowed_apps") or {}
+        allowed_apps = core.get_allowed_apps()
         if not isinstance(allowed_apps, dict) or app not in allowed_apps:
             self._fail(core, remote, 403, "app_not_allowed", action="app_launch")
             return
@@ -1950,6 +2083,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if not isinstance(path, str) or not path or not isinstance(args, list):
             self._fail(core, remote, 500, "invalid_config", action="app_launch")
+            return
+        # v1.3.1: defence in depth at launch time — even a value that reached
+        # allowed_apps is refused when it is a dangerous Windows executable,
+        # not an .exe, or a relative path.
+        blocked_reason = app_path_block_reason(path)
+        if blocked_reason is not None:
+            self._fail(core, remote, 403, "app_blocked", action="app_launch",
+                       app=app[:64], blocked=blocked_reason)
             return
         try:
             pid = core.backend.launch_app(path, [str(a) for a in args])
@@ -2086,6 +2227,7 @@ def _print_banner(config: dict, dry_run: bool) -> None:
     else:
         print("  슬라이딩 만료: 꺼짐(고정 만료)")
     print(f"  유휴 자동종료 : {config['idle_timeout_minutes']:g}분")
+    print(f"  허용된 앱   : {len(config.get('allowed_apps') or {})}개 (config.json 변경 즉시 반영)")
     print(f"  모드        : {'dry-run (MockBackend)' if dry_run else 'Windows'}")
     print("  비상 정지 단축키: Ctrl+Alt+Shift+X")
     print("  일시 중지: pause.bat  /  재개: resume.bat  /  토큰 파기: revoke.bat")
@@ -2098,7 +2240,7 @@ def main(argv=None) -> int:
     dpi_mode = enable_dpi_awareness()
     if sys.platform == "win32" and dpi_mode not in DPI_AWARENESS_OK_MODES:
         print(f"[PC-Bridge] DPI 인식 설정 실패({dpi_mode}) — 고배율 화면에서 좌표·캡처가 어긋날 수 있습니다.")
-    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.0 로컬 보안 제어 서버")
+    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.1 로컬 보안 제어 서버")
     parser.add_argument("--config", default=None, help="config.json 경로")
     parser.add_argument("--base-dir", default=None, help="state/logs 기준 폴더 (기본: 이 파일 폴더)")
     parser.add_argument("--port", type=int, default=None, help="config 의 port 덮어쓰기")
@@ -2133,7 +2275,7 @@ def main(argv=None) -> int:
         print("            (정말 필요할 때만 --allow-non-loopback 로 강제 실행)")
         return 2
 
-    core_probe = SecurityCore(base_dir, config, MockBackend())
+    core_probe = SecurityCore(base_dir, config, MockBackend(), config_path=config_path)
     if not core_probe.token_path.exists():
         print("[PC-Bridge] 인증 토큰이 없습니다. 먼저 auth_setup.py 를 실행하세요.")
         print("            (start.bat 을 쓰면 자동으로 안내합니다)")
@@ -2157,7 +2299,7 @@ def main(argv=None) -> int:
         print(f"[PC-Bridge] 폴더 준비 실패: {exc}")
         return 4
 
-    core = SecurityCore(base_dir, config, backend)
+    core = SecurityCore(base_dir, config, backend, config_path=config_path)
     try:
         httpd = create_server(config, core)
     except OSError as exc:

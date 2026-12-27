@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2310B981'/%3E%3Crect x='7' y='9' width='18' height='12' rx='2.5' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M12 24h8M16 21v3' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 /* ==========================================================================
-   PC-Bridge v1.3.0 — Modern dashboard
+   PC-Bridge v1.3.1 — Modern dashboard
    Dark (default) + Light, hairline surfaces, emerald status glow,
    monochrome 1.75px Lucide-style icons.
    ========================================================================== */
@@ -354,6 +354,7 @@ html[data-theme="light"] .seg button.active { box-shadow: 0 1px 2px rgba(16, 24,
   min-height: 0;
 }
 .col-left { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.col-right { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
 
 .card-head {
   display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px;
@@ -410,6 +411,73 @@ html[data-theme="light"] .seg button.active { box-shadow: 0 1px 2px rgba(16, 24,
 .sec-title { font-size: 12.3px; font-weight: 600; letter-spacing: -0.005em; line-height: 1.3; }
 .sec-desc { font-size: 10.8px; color: var(--text-2); line-height: 1.35; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sec-check { width: 16px; height: 16px; color: var(--accent); flex: none; opacity: 0.9; }
+
+/* ---------------------------------------------------------------- allowed apps (v1.3.1) */
+.apps-card { flex: none; display: flex; flex-direction: column; padding-bottom: 8px; }
+.apps-add-btn {
+  margin-left: auto; appearance: none; display: inline-flex; align-items: center; gap: 4px;
+  height: 27px; padding: 0 10px 0 8px; border-radius: 8px;
+  font: inherit; font-size: 11.2px; font-weight: 700; letter-spacing: -0.005em;
+  color: var(--accent-strong); background: var(--accent-soft); border: 1px solid var(--accent-border);
+  cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s, transform .08s;
+}
+.apps-add-btn:hover { background: rgba(16, 185, 129, 0.22); }
+.apps-add-btn:active { transform: scale(0.97); }
+.apps-add-btn .ic { width: 13px; height: 13px; }
+.apps-count { font-size: 10.5px; font-weight: 600; color: var(--text-3); margin-left: 2px; font-variant-numeric: tabular-nums; }
+.apps-list { display: flex; flex-direction: column; gap: 5px; padding: 0 11px; min-height: 0; max-height: 128px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.apps-list::-webkit-scrollbar { width: 8px; }
+.apps-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+.app-row {
+  display: flex; align-items: center; gap: 9px; padding: 4px 5px 4px 9px; min-height: 34px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2);
+}
+.app-row.blocked { border-color: var(--rose-border); background: var(--rose-soft); }
+.app-name {
+  font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text);
+  flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.app-path { flex: 1; min-width: 0; font-size: 10.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-row.blocked .app-path { color: var(--rose); }
+.app-tag {
+  flex: none; font-size: 9.5px; font-weight: 700; letter-spacing: 0.02em; padding: 1.5px 6px; border-radius: 999px;
+  background: var(--rose-soft); color: var(--rose); border: 1px solid var(--rose-border);
+}
+.app-del {
+  appearance: none; width: 25px; height: 25px; padding: 0; border-radius: 7px; flex: none;
+  border: 1px solid transparent; background: transparent; color: var(--text-3);
+  display: grid; place-items: center; cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+}
+.app-del:hover { color: var(--rose); background: var(--rose-soft); border-color: var(--rose-border); }
+.app-del .ic { width: 13px; height: 13px; }
+.apps-empty { padding: 9px 4px; font-size: 11px; color: var(--text-3); text-align: center; }
+.apps-note {
+  margin: 6px 14px 0; display: flex; align-items: center; gap: 5px;
+  font-size: 10.3px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.apps-note .ic { width: 11px; height: 11px; }
+
+/* ---------------------------------------------------------------- app form */
+.field { margin-top: 12px; }
+.field:first-child { margin-top: 0; }
+.field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
+.field-row { display: flex; gap: 8px; }
+.field-row .input { flex: 1; min-width: 0; }
+.input {
+  width: 100%; height: 38px; padding: 0 11px; border-radius: 10px;
+  border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text);
+  font: inherit; font-size: 12.5px; outline: none; transition: border-color .15s, box-shadow .15s;
+}
+.input.mono { font-family: var(--mono); font-size: 12px; }
+.input:focus { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input::placeholder { color: var(--text-3); }
+.field-hint { margin: 4px 0 0; font-size: 10.8px; color: var(--text-3); line-height: 1.4; }
+.form-err {
+  display: flex; align-items: flex-start; gap: 7px; margin-top: 12px; padding: 8px 10px;
+  border-radius: 10px; background: var(--rose-soft); border: 1px solid var(--rose-border);
+  color: var(--rose); font-size: 11.8px; line-height: 1.45;
+}
+.form-err .ic { width: 14px; height: 14px; margin-top: 1px; }
 
 /* ---------------------------------------------------------------- console */
 .console-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -782,8 +850,23 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       </section>
     </div>
 
-    <!-- console -->
-    <section class="card console-card">
+    <div class="col-right">
+
+      <!-- allowed apps (v1.3.1) -->
+      <section class="card apps-card" id="appsCard" aria-labelledby="appsTitle">
+        <div class="card-head">
+          <span class="card-title"><span class="ic" data-icon="box" aria-hidden="true"></span><span id="appsTitle" data-i18n="appsTitle">허용된 앱</span></span>
+          <span class="apps-count" id="appsCount"></span>
+          <button class="apps-add-btn" id="btnAppAdd" type="button">
+            <span class="ic" data-icon="plus" aria-hidden="true"></span><span data-i18n="appsAdd">앱 추가</span>
+          </button>
+        </div>
+        <div class="apps-list" id="appsList" role="list"></div>
+        <p class="apps-note"><span class="ic" data-icon="check" aria-hidden="true"></span><span data-i18n="appsNote">저장하면 서버 재시작 없이 바로 적용됩니다</span></p>
+      </section>
+
+      <!-- console -->
+      <section class="card console-card">
       <div class="console-head">
         <span class="card-title"><span class="ic" data-icon="terminal"></span><span data-i18n="conTitle">실시간 로그</span></span>
         <div class="filters" id="filters" role="group">
@@ -804,6 +887,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
         </span>
       </div>
     </section>
+    </div>
   </main>
 
   <!-- ============================================================ footer -->
@@ -926,6 +1010,70 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
   </div>
 </div>
 
+<!-- ============================================================ add app modal -->
+<div class="layer" id="layerAppAdd">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="appAddTitle">
+    <div class="m-head">
+      <div class="m-ic" style="background:var(--accent-soft);color:var(--accent-strong);border-color:var(--accent-border)"><span class="ic" data-icon="plus"></span></div>
+      <div class="m-titles">
+        <h2 id="appAddTitle" data-i18n="appAddTitle">허용된 앱 추가</h2>
+        <p data-i18n="appAddSub">config.json · allowed_apps</p>
+      </div>
+      <button class="icon-btn m-x" data-close="1" type="button" aria-label="Close"><span class="ic" data-icon="x"></span></button>
+    </div>
+    <div class="m-body">
+      <div class="field">
+        <label for="appNameInput" data-i18n="appNameLabel">앱 이름 (키)</label>
+        <input class="input mono" id="appNameInput" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: capcut">
+        <p class="field-hint" data-i18n="appNameHint">영문·숫자·밑줄·하이픈 1~40자 — 피클이 /app/launch에 쓰는 이름</p>
+      </div>
+      <div class="field">
+        <label for="appPathInput" data-i18n="appPathLabel">실행 파일 경로 (.exe)</label>
+        <div class="field-row">
+          <input class="input mono" id="appPathInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="C:\Program Files\...\app.exe">
+          <button class="btn btn-ghost btn-sm" id="btnAppBrowse" type="button">
+            <span class="ic" data-icon="folder-open"></span><span data-i18n="appBrowse">파일 찾기</span>
+          </button>
+        </div>
+        <p class="field-hint" data-i18n="appPathHint">반드시 .exe로 끝나는 전체 경로</p>
+      </div>
+      <div class="form-err hide" id="appFormError" role="alert">
+        <span class="ic" data-icon="triangle-alert"></span><span id="appFormErrorText"></span>
+      </div>
+      <div class="note" style="margin-top:12px">
+        <span class="ic" data-icon="shield-check"></span>
+        <p data-i18n="appNote">명령 프롬프트·PowerShell·레지스트리 같은 위험한 실행 파일과 .exe가 아닌 경로, 상대 경로는 추가할 수 없습니다. 추가한 앱은 POST /app/launch에서만 실행됩니다.</p>
+      </div>
+    </div>
+    <div class="m-foot">
+      <button class="btn btn-ghost" data-close="1" type="button" data-i18n="appCancel">취소</button>
+      <button class="btn btn-primary" id="btnAppSave" type="button">
+        <span class="ic" data-icon="plus"></span><span id="btnAppSaveLabel">추가·저장</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ delete app confirm -->
+<div class="layer" id="layerAppDelete">
+  <div class="modal modal-sm" role="alertdialog" aria-modal="true" aria-labelledby="appDelTitle">
+    <div class="m-head">
+      <div class="m-ic" style="background:var(--rose-soft);color:var(--rose);border-color:var(--rose-border)"><span class="ic" data-icon="trash-2"></span></div>
+      <div class="m-titles"><h2 id="appDelTitle" data-i18n="appDelTitle">허용된 앱 삭제</h2></div>
+    </div>
+    <div class="m-body">
+      <p class="confirm-msg" id="appDelMsg">—</p>
+      <p class="confirm-note" data-i18n="appDelSub">삭제하면 서버 재시작 없이 바로 적용됩니다. config.json에서 이 항목만 빠집니다.</p>
+    </div>
+    <div class="m-foot">
+      <button class="btn btn-ghost" data-close="1" type="button" data-i18n="appCancel">취소</button>
+      <button class="btn btn-danger" id="btnAppDeleteConfirm" type="button">
+        <span class="ic" data-icon="trash-2"></span><span id="btnAppDeleteLabel" data-i18n="appDelConfirm">삭제</span>
+      </button>
+    </div>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <!-- ============================================================ closed overlay -->
@@ -1000,6 +1148,27 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       toastCopyFail: '클립보드에 복사하지 못했습니다',
       toastOpenOk: '로그 폴더를 열었습니다',
       toastDisconnected: '대시보드 서버에 연결할 수 없습니다',
+      appsTitle: '허용된 앱', appsAdd: '앱 추가',
+      appsNote: '저장하면 서버 재시작 없이 바로 적용됩니다',
+      appsEmpty: '허용된 앱이 없습니다 — 앱 추가를 눌러 등록하세요',
+      appsBlockedTag: '차단됨', appsCount: '{n}개',
+      appsDelAria: '{name} 삭제',
+      appAddTitle: '허용된 앱 추가', appAddSub: 'config.json · allowed_apps',
+      appNameLabel: '앱 이름 (키)', appNamePlaceholder: '예: capcut',
+      appNameHint: '영문·숫자·밑줄·하이픈 1~40자 — 피클이 /app/launch에 쓰는 이름',
+      appPathLabel: '실행 파일 경로 (.exe)', appPathPlaceholder: 'C:\\Program Files\\...\\app.exe',
+      appPathHint: '반드시 .exe로 끝나는 전체 경로',
+      appBrowse: '파일 찾기',
+      appNote: '명령 프롬프트·PowerShell·레지스트리 같은 위험한 실행 파일과 .exe가 아닌 경로, 상대 경로는 추가할 수 없습니다. 추가한 앱은 POST /app/launch에서만 실행됩니다.',
+      appCancel: '취소', appSave: '추가·저장', appSaving: '저장 중…',
+      appDelTitle: '허용된 앱 삭제',
+      appDelMsg: '‘{name}’ 앱을 허용 목록에서 삭제할까요?',
+      appDelSub: '삭제하면 서버 재시작 없이 바로 적용됩니다. config.json에서 이 항목만 빠집니다.',
+      appDelConfirm: '삭제',
+      appNameRequired: '앱 이름을 입력하세요. (예: capcut)',
+      appPathRequired: '실행 파일(.exe) 전체 경로를 입력하세요.',
+      toastAppSaved: '저장 완료 — 서버 재시작 없이 바로 적용됩니다',
+      toastAppDeleted: '삭제 완료 — 서버 재시작 없이 바로 적용됩니다',
       noToken: '없음', expiredShort: '만료됨', underMin: '1분 미만',
       dashClosedTitle: '대시보드가 종료되었습니다',
       dashClosedKeep: '서버는 백그라운드에서 계속 실행 중입니다. 이 창을 닫아도 됩니다.',
@@ -1062,6 +1231,27 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       toastCopyFail: 'Could not copy to the clipboard',
       toastOpenOk: 'Opened the logs folder',
       toastDisconnected: 'Cannot reach the dashboard server',
+      appsTitle: 'Allowed apps', appsAdd: 'Add app',
+      appsNote: 'Saved changes apply immediately — no server restart',
+      appsEmpty: 'No allowed apps — press Add app to register one',
+      appsBlockedTag: 'Blocked', appsCount: '{n}',
+      appsDelAria: 'Remove {name}',
+      appAddTitle: 'Add an allowed app', appAddSub: 'config.json · allowed_apps',
+      appNameLabel: 'App name (key)', appNamePlaceholder: 'e.g. capcut',
+      appNameHint: '1–40 chars: letters, digits, _ or - — the name Pickle uses in /app/launch',
+      appPathLabel: 'Executable path (.exe)', appPathPlaceholder: 'C:\\Program Files\\...\\app.exe',
+      appPathHint: 'Must be a full path ending in .exe',
+      appBrowse: 'Browse…',
+      appNote: 'Command Prompt, PowerShell, Registry and other dangerous executables, non-.exe paths and relative paths cannot be added. An added app only runs via POST /app/launch.',
+      appCancel: 'Cancel', appSave: 'Add & save', appSaving: 'Saving…',
+      appDelTitle: 'Remove allowed app',
+      appDelMsg: 'Remove the ‘{name}’ app from the allow list?',
+      appDelSub: 'The change applies immediately — no server restart. Only this entry is removed from config.json.',
+      appDelConfirm: 'Remove',
+      appNameRequired: 'Enter an app name (e.g. capcut).',
+      appPathRequired: 'Enter the full path to an .exe file.',
+      toastAppSaved: 'Saved — applied immediately, no server restart needed',
+      toastAppDeleted: 'Removed — applied immediately, no server restart needed',
       noToken: 'None', expiredShort: 'Expired', underMin: 'under 1 min',
       dashClosedTitle: 'Dashboard closed',
       dashClosedKeep: 'The server keeps running in the background. You can close this window.',
@@ -1099,7 +1289,9 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
     'check': '<path d="M20 6 9 17l-5-5"/>',
     'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     'hash': '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>',
-    'sliders-horizontal': '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>'
+    'sliders-horizontal': '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    'box': '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>'
   };
 
   function svgIcon(name) {
@@ -1146,6 +1338,8 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
   var logInit = false;
   var tokenCopied = false;
   var busy = { power: false, pause: false, reissue: false };
+  var busyApp = false;
+  var pendingDelete = null;
 
   /* ================================================================ formatting */
   function fmtDateTime(epoch) {
@@ -1244,6 +1438,10 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
     updateThemeButton();
     updateCopyTokenBtn();
     updateReissueBtnLabel();
+    var ap = $('#appNameInput'); if (ap) ap.setAttribute('placeholder', T('appNamePlaceholder'));
+    var pp = $('#appPathInput'); if (pp) pp.setAttribute('placeholder', T('appPathPlaceholder'));
+    updateAppSaveBtn();
+    if (pendingDelete) setText('#appDelMsg', T('appDelMsg').replace('{name}', pendingDelete));
     render();
     fillTokenModal();
     try { localStorage.setItem('pcbridge.lang', lang); } catch (e) {}
@@ -1321,6 +1519,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
     }
 
     renderLogs();
+    renderApps();
     fillTokenModal();
   }
 
@@ -1385,6 +1584,159 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
     }
   }
 
+  /* ================================================================ allowed apps (v1.3.1) */
+  function renderApps() {
+    var list = $('#appsList');
+    if (!list) return;
+    var apps = (S && Array.isArray(S.allowed_apps)) ? S.allowed_apps : [];
+    setText('#appsCount', apps.length ? T('appsCount').replace('{n}', apps.length) : '');
+    var sig = lang + '|' + apps.map(function (a) {
+      return a.name + '|' + (a.path || '') + '|' + (a.blocked ? '1' : '0');
+    }).join(';');
+    if (list._sig === sig) return;
+    list._sig = sig;
+    list.innerHTML = '';
+    if (!apps.length) {
+      var empty = document.createElement('div');
+      empty.className = 'apps-empty';
+      empty.textContent = T('appsEmpty');
+      list.appendChild(empty);
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    apps.forEach(function (a) {
+      var row = document.createElement('div');
+      row.className = 'app-row' + (a.blocked ? ' blocked' : '');
+      row.setAttribute('role', 'listitem');
+      row.setAttribute('data-app', a.name);
+      var nm = document.createElement('span');
+      nm.className = 'app-name';
+      nm.textContent = a.name;
+      nm.title = a.name;
+      var pth = document.createElement('span');
+      pth.className = 'app-path mono';
+      pth.textContent = a.path || '—';
+      pth.title = a.path || '';
+      row.appendChild(nm);
+      row.appendChild(pth);
+      if (a.blocked) {
+        var tag = document.createElement('span');
+        tag.className = 'app-tag';
+        tag.textContent = T('appsBlockedTag');
+        row.appendChild(tag);
+      }
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'app-del';
+      del.setAttribute('data-del', a.name);
+      del.setAttribute('aria-label', T('appsDelAria').replace('{name}', a.name));
+      del.title = T('appDelTitle');
+      del.innerHTML = '<span class="ic">' + svgIcon('trash-2') + '</span>';
+      row.appendChild(del);
+      frag.appendChild(row);
+    });
+    list.appendChild(frag);
+  }
+
+  function showAppFormError(msg) {
+    var box = $('#appFormError');
+    if (!box) return;
+    if (msg) {
+      setText('#appFormErrorText', msg);
+      box.classList.remove('hide');
+    } else {
+      setText('#appFormErrorText', '');
+      box.classList.add('hide');
+    }
+  }
+
+  function updateAppSaveBtn() {
+    var b = $('#btnAppSave');
+    if (!b) return;
+    setText('#btnAppSaveLabel', busyApp ? T('appSaving') : T('appSave'));
+    b.disabled = busyApp;
+  }
+
+  function openAppAdd() {
+    if (!S) return;
+    $('#appNameInput').value = '';
+    $('#appPathInput').value = '';
+    showAppFormError('');
+    busyApp = false;
+    updateAppSaveBtn();
+    openLayer('layerAppAdd');
+    setTimeout(function () { try { $('#appNameInput').focus(); } catch (e) {} }, 140);
+  }
+
+  function doAppBrowse() {
+    var b = $('#btnAppBrowse');
+    if (!b || b.disabled || !S) return;
+    b.disabled = true;
+    api('/api/apps/browse').then(function (d) {
+      b.disabled = false;
+      if (d && d.ok && d.path) {
+        $('#appPathInput').value = d.path;
+        showAppFormError('');
+        try { $('#appPathInput').focus(); } catch (e) {}
+      } else if (!d || d.error !== 'cancelled') {
+        var msg = (d && d.message) || T('toastDisconnected');
+        showAppFormError(msg);
+        toast(msg, 'err');
+        try { $('#appPathInput').focus(); } catch (e) {}
+      }
+    });
+  }
+
+  function doAppSave() {
+    if (busyApp || !S) return;
+    var name = ($('#appNameInput').value || '').trim();
+    var path = ($('#appPathInput').value || '').trim();
+    if (!name) { showAppFormError(T('appNameRequired')); try { $('#appNameInput').focus(); } catch (e) {} return; }
+    if (!path) { showAppFormError(T('appPathRequired')); try { $('#appPathInput').focus(); } catch (e) {} return; }
+    busyApp = true;
+    updateAppSaveBtn();
+    showAppFormError('');
+    api('/api/apps/add', { name: name, path: path }).then(function (d) {
+      busyApp = false;
+      updateAppSaveBtn();
+      if (d && d.ok) {
+        closeLayers();
+        toast(T('toastAppSaved'), 'ok');
+        refresh();
+      } else {
+        showAppFormError((d && d.message) || T('toastDisconnected'));
+      }
+    });
+  }
+
+  function openAppDelete(name) {
+    if (!name) return;
+    pendingDelete = name;
+    setText('#appDelMsg', T('appDelMsg').replace('{name}', name));
+    openLayer('layerAppDelete');
+  }
+
+  function doAppDeleteConfirm() {
+    if (!pendingDelete || busyApp) return;
+    var name = pendingDelete;
+    busyApp = true;
+    var b = $('#btnAppDeleteConfirm');
+    if (b) b.disabled = true;
+    api('/api/apps/delete', { name: name }).then(function (d) {
+      busyApp = false;
+      if (b) b.disabled = false;
+      if (d && d.ok) {
+        closeLayers();
+        toast(T('toastAppDeleted'), 'ok');
+        refresh();
+      } else {
+        closeLayers();
+        toast((d && d.message) || T('toastDisconnected'), 'err');
+        refresh();
+      }
+    });
+  }
+
   /* ================================================================ token modal */
   function updateReissueBtnLabel() {
     var el = $('#btnReissueLabel');
@@ -1438,7 +1790,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
   }
 
   /* ================================================================ layers */
-  var LAYERS = ['layerToken', 'layerConfirm', 'layerIssued', 'layerShutdown'];
+  var LAYERS = ['layerToken', 'layerConfirm', 'layerIssued', 'layerShutdown', 'layerAppAdd', 'layerAppDelete'];
 
   function openLayer(id) {
     LAYERS.forEach(function (l) {
@@ -1459,6 +1811,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
     var nt = $('#newTokenValue');
     if (nt) nt.textContent = '—';
     tokenCopied = false;
+    pendingDelete = null;
   }
 
   /* ================================================================ toast */
@@ -1706,6 +2059,22 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
     $('#tileCopy').addEventListener('click', doCopyConnect);
     $('#tileLogs').addEventListener('click', doOpenLogs);
 
+    $('#btnAppAdd').addEventListener('click', openAppAdd);
+    $('#appsList').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('[data-del]');
+      if (!btn) return;
+      openAppDelete(btn.getAttribute('data-del'));
+    });
+    $('#btnAppSave').addEventListener('click', doAppSave);
+    $('#btnAppBrowse').addEventListener('click', doAppBrowse);
+    $('#btnAppDeleteConfirm').addEventListener('click', doAppDeleteConfirm);
+    $('#appNameInput').addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); $('#appPathInput').focus(); }
+    });
+    $('#appPathInput').addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); doAppSave(); }
+    });
+
     $('#filters').addEventListener('click', function (ev) {
       var btn = ev.target.closest('.fchip');
       if (!btn) return;
@@ -1752,14 +2121,14 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
     LAYERS.forEach(function (id) {
       var el = document.getElementById(id);
       el.addEventListener('mousedown', function (ev) {
-        if (ev.target === el && !busy.reissue) closeLayers();
+        if (ev.target === el && !busy.reissue && !busyApp) closeLayers();
       });
     });
     document.querySelectorAll('[data-close]').forEach(function (b) {
-      b.addEventListener('click', function () { if (!busy.reissue) closeLayers(); });
+      b.addEventListener('click', function () { if (!busy.reissue && !busyApp) closeLayers(); });
     });
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') closeLayers();
+      if (ev.key === 'Escape' && !busyApp) closeLayers();
     });
 
     // Closing the window/tab: tell the dashboard to exit quietly (server stays up).
