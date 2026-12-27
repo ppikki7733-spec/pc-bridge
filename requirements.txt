@@ -1,0 +1,8 @@
+# PC-Bridge v1.2.4 최소 의존성 (Python 3.11+ / Windows 10·11)
+# 표준 라이브러리(http.server, hmac, hashlib, secrets, ctypes ...)로 동작하며
+# 아래 패키지는 Windows 백엔드(화면 캡처·입력·클립보드·비상 단축키)에만 쓰입니다.
+mss>=9.0.1
+pyautogui>=0.9.54
+pyperclip>=1.8.2
+Pillow>=10.0.0
+pynput>=1.7.6

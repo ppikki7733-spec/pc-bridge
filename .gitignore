@@ -1,0 +1,11 @@
+# PC-Bridge runtime data (never commit)
+state/
+logs/
+*.log
+token.json
+.env
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
