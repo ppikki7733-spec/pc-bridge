@@ -1,17 +1,19 @@
-# PC-Bridge v1.2.4
+# PC-Bridge v1.3.0
+
+**한국어** | [English](README_EN.md)
 
 Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스·키보드로 조작할 수 있게 해 주는 **로컬 전용 원격 제어 브리지**입니다. `.exe` 없이 Python `.py` 스크립트와 `.bat` 실행 파일만으로 구성되어 누구나 코드를 그대로 열어 확인할 수 있습니다.
 
 - **저장소**: <https://github.com/ppikki7733-spec/pc-bridge>
 - **최신 릴리스(다운로드)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/latest>
-- **v1.2.4 zip 직접 받기**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.2.4/pc-bridge-v1.2.4.zip>
+- **v1.3.0 zip 직접 받기**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.3.0/pc-bridge-v1.3.0.zip>
 - **라이선스**: MIT ([LICENSE](LICENSE))
 
 ## 3분 빠른 시작
 
 1. **Python 3.11 이상** 설치 — <https://www.python.org/downloads/windows/> (첫 화면에서 **“Add python.exe to PATH”** 체크)
-2. 위 **v1.2.4 zip**을 받아 원하는 폴더(예: `C:\PC-Bridge`)에 압축 해제
-3. **`start.bat` 더블클릭** — 필요한 패키지를 자동 설치(최초 1회)하고, 처음이면 **토큰을 화면에 한 번만** 보여 줍니다. 지금 복사해 두세요.
+2. 위 **v1.3.0 zip**을 받아 원하는 폴더(예: `C:\PC-Bridge`)에 압축 해제
+3. **`start-ui.bat` 더블클릭 (권장 — 모던 로컬 대시보드)** — 검은 콘솔 창 없이 **로컬 대시보드(`dashboard.py` + `ui/index.html`)** 가 Edge/Chrome 앱 모드 창(980×740, 주소창 없음)으로 열립니다. **`시작`** 을 누르면 필요한 패키지를 자동 설치(최초 1회)하고 서버를 켭니다. 토큰이 없으면 **`토큰 확인 · 재발급`** 타일로 **토큰을 화면에 한 번만** 보여 줍니다 — 지금 복사해 두세요. (콘솔이 편하시면 기존 `start.bat` 그대로도 됩니다.)
 4. 밖에서 접속하려면 **Tailscale** 설치·로그인 → PowerShell에서 `tailscale serve --bg 8787` (권장: 내 Tailscale 기기에만 노출) 또는 `tailscale funnel --bg 8787`(인터넷 전체 노출 — 꼭 필요할 때만)
 5. AI 에이전트에 **주소(`https://<내-PC>.<tailnet>.ts.net`)와 토큰**을 알려 주고 연결합니다.
 
@@ -30,6 +32,8 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
 
 ## 변경 이력
 
+**v1.3.0의 변경점** — **모던 로컬 대시보드 GUI(`dashboard.py` + `ui/index.html` + `start-ui.bat`)** 와 **한/영 문서(`README.md` · `README_EN.md`)** 가 추가되었습니다. Python 표준 라이브러리(`http.server`)만 쓰는(추가 패키지 0) **로컬 전용 웹 UI**로, 다크(기본)/라이트 테마, `KO/EN` 전환, Lucide 스타일 1.75px 라인 SVG 아이콘, 에메랄드 펄스 상태 점이 있는 히어로 상태 카드(주소 · PID · 업타임 · 토큰 남은 기간 + 시작/중지 · 일시정지/재개), 빠른 제어 타일(토큰 확인·재발급 / 연결 안내 복사 / 로그 폴더 열기), 보안 보호 상태 체크리스트, 필터 칩(`전체 · 서버 · 런처 · 오류`)이 있는 실시간 콘솔 로그, 블러 백드롭 토큰 모달(2단계 재발급 확인 → 새 토큰 1회 표시·복사)을 제공합니다. 대시보드는 `127.0.0.1:8788`(사용 중이면 자동 빈 포트)에만 열리고, 모든 `POST /api/*` 는 `Host` · `Origin` 검증 + 실행마다 새로 만드는 CSRF 토큰으로 보호됩니다. 토큰 원문은 해시만 저장되므로 대시보드에는 해시 앞 8자만 표시하고, 재발급 응답에서만 새 토큰을 1회(`Cache-Control: no-store`) 돌려주며 로그에는 남기지 않습니다. 이전 Tkinter 런처(`launcher.py`)는 보조로 그대로 남아 있습니다. **HTTP 서버(`server.py`)의 동작·보안 규칙은 v1.2.4 와 같습니다.**
+
 **v1.2.4의 변경점** — `POST /files/write` 에 **사진·파일 직접 전송**이 추가되었습니다. 기존 UTF-8 텍스트 `content`(최대 2MB, 응답 `size`)는 그대로이고, **`content_base64`** 필드를 보내면 바이트 그대로 저장합니다. 엄격한 base64 검사(`base64.b64decode(..., validate=True)`, 줄바꿈·공백·잘못된 문자 거부), **디코딩 후 최대 10MB**, 같은 `work_dir` 샌드박스(`../`·절대경로·심볼릭 링크 탈출 차단) 안에서만 쓰며, **허용 확장자 목록**(`.jpg` `.jpeg` `.png` `.webp` `.gif` `.pdf` `.txt` `.csv` `.json` `.html` `.mp3` `.wav` `.mp4`)에 없는 파일 — 특히 `.exe` `.bat` `.ps1` `.cmd` `.vbs` `.scr` `.msi` `.dll` 같은 실행 파일 — 은 `403 extension_not_allowed` 로 거부합니다. `content` 와 `content_base64` 를 **둘 다 보내면 `400 conflicting_content`**, 아무것도 없으면 `400 invalid_content`, 잘못된 base64 는 `400 invalid_base64`, 10MB 초과는 `413 file_too_large` 입니다. 성공 응답은 `{"ok": true, "path": "...", "bytes": 12345, "sha256": "…"}` 이며, 감사 로그에는 본문·base64 대신 경로·바이트 수·SHA-256 앞 16자·`mode: "base64"` 만 남습니다. v1.2.3 기능(4K DPI 인식, 슬라이딩 7일 토큰, 차단 창 목록, `.bat` 파일들, `REMOTE ON` 배지, HMAC 검증)은 모두 그대로입니다.
 
 **v1.2.3의 변경점** — 4K·고배율 화면에서 화면 캡처가 왼쪽 위 1/4만 잘리던 문제를 고쳤습니다. Windows에서 서버가 시작될 때 프로세스의 DPI 인식을 한 번 설정(`SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` → `shcore.SetProcessDpiAwareness(2)` → `SetProcessDPIAware` 순서, 실패해도 무시)하므로, `GetSystemMetrics`·창 위치·`pyautogui` 좌표가 배율 200%에서도 실제 픽셀(`3840×2160`) 기준으로 동작합니다. 또한 `GET /screenshot`(`scope="full"`)은 `mss`가 알려 주는 주 모니터의 실제 픽셀 경계(`sct.monitors[1]`)를 우선 사용하고, 그 값이 없거나 잘못됐을 때만 화면 크기로 폴백합니다. `scope="window"`, 응답 형식(`origin_x`·`origin_y`·`width`·`height`), 슬라이딩 토큰·차단 규칙·`config.json`·`token.json` 형식은 v1.2.2와 완전히 같습니다.
@@ -42,17 +46,58 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
 
 **v1.1의 변경점** — 마우스 조작을 전면 지원합니다: 이동(`/move`) · 더블클릭(`/double_click`, `/click clicks:2`) · 드래그(`/drag`, CapCut 타임라인·클립 이동용) · 스크롤(`/scroll`). `allow_all_windows: true`로 데스크톱·작업 표시줄·CapCut·Chrome·Edge·메모장·Excel 등 모든 일반 창을 조작할 수 있으며, **차단 키워드(`blocked_window_keywords`)는 언제나 우선**합니다. 토큰 유효기간은 7일(10080분), 무사용 자동 종료는 3시간(180분)으로 늘었고 `allowed_apps`에 chrome·edge·notepad가 들어갔습니다.
 
+## 0. 모던 대시보드 — 로컬 웹 UI (v1.3.0)
+
+`start-ui.bat` 을 더블클릭하면 검은 콘솔 창 없이 **로컬 대시보드(`dashboard.py` + `ui/index.html`)** 가 열립니다. Python 표준 라이브러리(`http.server`)만 쓰므로 **추가 설치가 0**이고, Windows에서는 **Edge/Chrome 앱 모드 창(980×740, 주소창 없는 단독 창)** 으로 자동 실행됩니다(브라우저가 없으면 기본 브라우저).
+
+![모던 대시보드 — 한국어 · 다크 · 실행 중](preview-modern-dark.png)
+
+| 영역 | 하는 일 |
+|---|---|
+| **헤더** | PC-Bridge 심볼 · `v1.3.0` 칩 · `KO / EN` 세그먼트 · 다크/라이트 아이콘 토글 · 비상 정지 단축키 배지(`Ctrl` `Alt` `Shift` `X`) |
+| **히어로 상태 카드** | 펄스 상태 점(에메랄드 `#10B981` 실행 중 · 앰버 `#F59E0B` 일시정지 · 로즈 `#F43F5E` 중지/오류 · 스카이 시작 중)과 큰 상태 타이틀, 주소(`127.0.0.1:8787`) · PID · 업타임 · 토큰 남은 기간. 오른쪽에 **주 전원 버튼(시작/중지)** 과 **일시정지/재개** 버튼 |
+| **빠른 제어** | `토큰 확인 · 재발급`(모달) · `연결 안내 복사`(원클릭 토스트, 토큰 값 미포함) · `로그 폴더 열기` |
+| **보안 보호 상태** | 로컬 전용 바인딩 / Tailscale HTTPS 권장 / 민감 창 자동 차단(26개 키워드) / 7일 슬라이딩 만료 체크리스트 |
+| **실시간 로그** | 고정폭 모노스페이스 콘솔, 필터 칩 `전체 · 서버 · 런처 · 오류`, `지우기`, 시간·태그 색 구분, 자동 스크롤, 2초마다 상태 확인 |
+| **토큰 모달** | 블러 백드롭 위에 만료 시각 · 남은 시간(링 게이지) · 토큰 ID · **해시 앞 8자만**(나머지는 ••••) · 슬라이딩 만료 설정. `새 토큰 재발급` → 2단계 확인 → 새 토큰을 **딱 한 번** 표시하고 복사·닫기 |
+| **대시보드 종료** | 오른쪽 아래 `대시보드 종료` — 서버가 실행 중이면 `같이 종료 / 백그라운드 유지 / 취소` 를 묻습니다 |
+
+- **시작 / 일시정지 / 재개 / 중지** 는 기존 `start.bat` · `pause.bat` · `resume.bat` 과 같은 규칙입니다: **중지**는 서버 프로세스만 종료(토큰·인증 유지, 완전 해제는 `revoke.bat`), **일시정지**는 `state\paused.flag` 생성(모든 조종 요청 503, 토큰 유지), **재개**는 `paused.flag` 삭제. 서버 시작 시 처음 한 번은 빠진 패키지(`requirements.txt`)를 자동 설치합니다.
+- **창 닫기(X)** — 앱 창을 그냥 닫으면 창이 닫힌 것을 대시보드가 감지해 조용히 종료되고 **서버는 백그라운드에서 계속 실행**됩니다. 다시 `start-ui.bat` 을 열면 실행 중인 서버를 자동으로 감지해 연결합니다(서버를 끄려면 대시보드의 `중지`).
+- **로컬 전용 보안** — 대시보드는 `127.0.0.1:8788`(사용 중이면 자동으로 다음 빈 포트)에만 열리며 외부에서는 접속할 수 없습니다. 모든 `POST /api/*` 요청은 `Host` · `Origin` 검증과, 실행할 때마다 새로 만들어 페이지에만 심는 **CSRF 토큰**(`X-PC-Bridge-CSRF`)을 통과해야 실행됩니다. 토큰 원문은 응답·로그 어디에도 남지 않고, 재발급 응답만 `Cache-Control: no-store` 로 새 토큰을 1회 돌려줍니다.
+- **대시보드 API** — `GET /api/status` · `POST /api/start` · `POST /api/pause` · `POST /api/resume` · `POST /api/stop` · `POST /api/token/regenerate`(`{"confirm": true}`) · `POST /api/logs/clear` · `POST /api/open-logs-folder` · `POST /api/connect/copied` · `POST /api/shutdown`(`{"stop_server": true|false}`). 모두 로컬 대시보드 전용이며 원격 조종 엔드포인트가 아닙니다.
+- **미리보기 이미지**: [preview-modern-dark.png](preview-modern-dark.png) (한국어 · 다크 · 실행 중 + 실제 로그) · [preview-modern-light.png](preview-modern-light.png) (한국어 · 라이트 · 일시정지) · [preview-modern-en.png](preview-modern-en.png) (English · 다크 · 토큰 모달)
+- 원문 토큰은 `state\token.json` 에 **해시(SHA-256)만** 저장되므로 대시보드도 원문을 다시 보여 주지 못합니다. 원문을 잃어버렸다면 `새 토큰 재발급`으로 새로 받으세요(기존 토큰 즉시 무효, 실행 중인 서버에도 바로 적용).
+- 기존 `.bat` 파일(`start.bat` · `pause.bat` · `resume.bat` · `revoke.bat`)은 그대로 남아 있고, 같은 `state\` 폴더를 씁니다.
+- 콘솔에서 직접 띄우려면: `python dashboard.py --no-browser` (주소만 출력) · 창까지 띄우려면 `python dashboard.py` · 문법 검사 `python3 -m py_compile dashboard.py`
+- **이전 Tkinter 런처(`launcher.py`)도 보조로 남아 있습니다** — `pythonw launcher.py` 로 실행합니다. (`start-ui.bat` 은 이제 새 대시보드 `dashboard.py` 를 실행합니다.)
+
 ## 1. 설치 (3분)
 
 1. **Python 3.11 이상 설치** — <https://www.python.org/downloads/windows/>
    설치 첫 화면에서 **"Add python.exe to PATH"** 를 반드시 체크합니다.
-2. 이 폴더(`pc-bridge-v1.2.4`)를 원하는 경로에 압축 해제합니다. 예: `C:\PC-Bridge`
-3. **`start.bat` 더블클릭** — 아래 순서로 자동 진행됩니다.
-   - Python 3.11+ 확인 → 필수 패키지(`requirements.txt`) 자동 설치(최초 1회)
-   - `state\token.json` 이 없으면 `auth_setup.py` 실행 → **토큰이 화면에 한 번만 표시**됩니다. 지금 복사해 두세요(서버에는 해시만 저장). 기본 유효기간 7일.
-   - 서버 시작: `http://127.0.0.1:8787` (루프백 전용)
+2. 이 폴더(`pc-bridge-v1.3.0`)를 원하는 경로에 압축 해제합니다. 예: `C:\PC-Bridge`
+3. **`start-ui.bat` 더블클릭 (권장 — 모던 대시보드)** — 아래 순서로 진행됩니다.
+   - Python 3.11+ 확인 → 대시보드 창(Edge/Chrome 앱 모드 980×740) 열림 → **[시작]** → 빠진 패키지(`requirements.txt`) 자동 설치(최초 1회)
+   - `state\token.json` 이 없으면 **`토큰 확인 · 재발급`** → **토큰이 화면에 한 번만 표시**됩니다. 지금 복사해 두세요(서버에는 해시만 저장). 기본 유효기간 7일.
+   - 서버 시작: `http://127.0.0.1:8787` (루프백 전용) · 대시보드: `http://127.0.0.1:8788` (로컬 전용)
+
+   콘솔 방식이 편하면 기존처럼 **`start.bat` 더블클릭** 도 그대로 됩니다 — 같은 순서를 콘솔 창에서 자동 진행합니다.
 
 > **권장:** 관리자 계정이 아닌 **전용 일반 사용자 계정** 또는 **보조 PC**에서 실행하세요. 관리자 권한으로 실행하지 마세요.
+
+### v1.2.4 → v1.3.0 업그레이드 메모
+
+**새 폴더에 풀고 `state` 폴더만 복사하면 끝입니다.**
+
+1. `pc-bridge-v1.3.0.zip` 을 **새 폴더**에 압축 해제합니다. 예: `C:\PC-Bridge-v1.3.0`
+2. 기존 폴더의 **`state` 폴더를 통째로 복사**해 새 폴더 안에 넣습니다(`state\token.json` 그대로 → 토큰 재발급 불필요, 슬라이딩 만료 유지). `logs` 폴더도 원하면 함께 복사합니다.
+3. 새 폴더의 **`start-ui.bat` 더블클릭** → 대시보드 창에서 **[시작]**. 콘솔을 쓰시려면 기존처럼 `start.bat`.
+
+- **새로 생긴 파일**: `dashboard.py` · `ui/index.html` · `start-ui.bat` · `launcher.py`(이전 Tkinter 런처, 보조) · `README_EN.md` · 미리보기 `preview-modern-*.png`
+- `server.py` · `auth_setup.py` · `test_security.py` · `start.bat` · `README.md` 는 버전 표기(v1.3.0)만 바뀌었고 **동작은 v1.2.4 와 같습니다**. `config.json` · `pause.bat` · `resume.bat` · `revoke.bat` 은 v1.2.4와 완전히 동일합니다.
+- **`state\` 폴더(특히 `state\token.json`)는 지우지 마세요.**
+- 기존 폴더에 새 파일들만 덮어써도 됩니다(특히 `dashboard.py` · `ui` 폴더 · `start-ui.bat` · `launcher.py`).
 
 ### v1.2.3 → v1.2.4 업그레이드 메모
 
@@ -129,6 +174,7 @@ tailscale serve --bg 8787               # https://<내-PC>.<tailnet>.ts.net → 
 | **`Ctrl+Alt+Shift+X`** | **비상 정지 단축키** — 즉시 일시 중지 + 서버 종료 | 유지(폐기하려면 `revoke.bat`) |
 
 - 원격에서는 **재개가 불가능**합니다. 재개·해제는 반드시 그 PC에서 직접 실행합니다.
+- 대시보드에서는 **일시정지** = `pause.bat`, **재개** = `resume.bat`, **중지** = 서버 프로세스만 종료(토큰 유지)입니다. **인증 해제(토큰 파기)** 는 기존처럼 `revoke.bat` 로 합니다.
 - 서버는 3시간(`idle_timeout_minutes: 180`) 무사용 시 자동 종료되고, 토큰은 **마지막 사용 후 7일** 동안 한 번도 쓰지 않았을 때만 만료됩니다(`sliding_token_ttl: true` — 유효한 요청마다 `지금 + token_ttl_minutes`로 자동 연장). 만료 후 `auth_setup.py` 를 다시 실행하면 새 토큰이 발급됩니다(기존 토큰 즉시 무효). `sliding_token_ttl: false` 면 발급 시점부터 고정 7일 뒤 만료됩니다.
 
 ## 4. `config.json` 수정 포인트
@@ -240,9 +286,12 @@ tailscale serve --bg 8787               # https://<내-PC>.<tailnet>.ts.net → 
 python test_security.py            # Windows  (119개 테스트)
 python3 test_security.py           # Linux, 보안 테스트 전체 실행 (실제 입력/화면 없음)
 python server.py --dry-run         # Linux에서 MockBackend로 서버 기동 확인
+python3 -m py_compile dashboard.py # 모던 대시보드(로컬 웹 UI) 문법 검사 — 표준 라이브러리만 사용
+python3 -m py_compile launcher.py  # 이전 Tkinter 런처 문법 검사 (tkinter 없이도 OK)
+python3 dashboard.py --no-browser  # 대시보드만 띄워 브라우저에서 http://127.0.0.1:8788 열기
 ```
 
-파일 목록: `server.py` · `auth_setup.py` · `config.json` · `requirements.txt` · `start.bat` · `pause.bat` · `resume.bat` · `revoke.bat` · `test_security.py` · `README.md` · `LICENSE` · `.gitignore`
+파일 목록: `server.py` · `auth_setup.py` · `config.json` · `requirements.txt` · `start.bat` · `start-ui.bat` · `dashboard.py` · `ui/index.html` · `launcher.py`(이전 Tkinter 런처) · `pause.bat` · `resume.bat` · `revoke.bat` · `test_security.py` · `README.md` · `README_EN.md` · `LICENSE` · `.gitignore` (미리보기 `preview-modern-dark.png` · `preview-modern-light.png` · `preview-modern-en.png`)
 
 ## 8. 라이선스
 

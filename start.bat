@@ -2,9 +2,9 @@
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-title PC-Bridge v1.2.4
+title PC-Bridge v1.3.0
 echo ============================================================
-echo  PC-Bridge v1.2.4  -  로컬 전용 보안 원격 제어 서버
+echo  PC-Bridge v1.3.0  -  로컬 전용 보안 원격 제어 서버
 echo ============================================================
 echo.
 
@@ -63,7 +63,8 @@ echo.
 echo  * 전용 일반 사용자 계정 또는 보조 PC에서 실행하세요 ^(관리자 권한 금지^).
 echo  * 평소에는 꺼 두고, 쓸 때만 Tailscale ^(tailscale up^) 을 켜세요.
 echo  * 토큰 7일(사용 시 자동 연장) / 3시간 무사용 시 자동 종료 (config.json)
-echo  * 일시 중지: pause.bat  /  재개: resume.bat  /  토큰 파기: revoke.bat
+echo  * GUI 런처(버튼형 창): start-ui.bat  /  일시 중지: pause.bat  /  재개: resume.bat
+echo  * 토큰 파기: revoke.bat
 echo  * 비상 정지: Ctrl+Alt+Shift+X  /  종료: 이 창에서 Ctrl+C
 echo.
 %PY% server.py %*

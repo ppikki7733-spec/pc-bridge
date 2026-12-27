@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.2.4 — automated security test-suite (stdlib unittest, no GUI needed).
+"""PC-Bridge v1.3.0 — automated security test-suite (stdlib unittest, no GUI needed).
 
 Run:  python3 test_security.py      (Linux / macOS / Windows, Python 3.11+)
 Every test starts a real HTTP server on 127.0.0.1 with an ephemeral port and the
@@ -655,12 +655,12 @@ class TestScreenshotScopeV12(BaseCase):
         import inspect
         import io
 
-        self.assertEqual(server.VERSION, "1.2.4")
-        self.assertIn("PC-Bridge v1.2.4", (PKG_DIR / "start.bat").read_text(encoding="utf-8"))
+        self.assertEqual(server.VERSION, "1.3.0")
+        self.assertIn("PC-Bridge v1.3.0", (PKG_DIR / "start.bat").read_text(encoding="utf-8"))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             server._print_banner(server.load_config(PKG_DIR / "config.json"), dry_run=True)
-        self.assertIn("PC-Bridge v1.2.4", buf.getvalue())
+        self.assertIn("PC-Bridge v1.3.0", buf.getvalue())
         backend = server.MockBackend()
         # no-argument call (v1.0/v1.1 style) still works and defaults to full
         image = backend.capture_screen()
@@ -2228,7 +2228,7 @@ class TestSlidingConfigAndBanner(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             server._print_banner({**base_cfg, "sliding_token_ttl": True}, dry_run=True)
-        self.assertIn("PC-Bridge v1.2.4", buf.getvalue())
+        self.assertIn("PC-Bridge v1.3.0", buf.getvalue())
         self.assertIn("슬라이딩 만료: 켜짐(사용 시 자동 연장)", buf.getvalue())
 
         buf = io.StringIO()
