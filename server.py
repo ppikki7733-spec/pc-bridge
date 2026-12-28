@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.2 — hardened local PC remote-control HTTP server.
+"""PC-Bridge v1.3.3 — hardened local PC remote-control HTTP server.
 
 Designed for Windows 10 (including Enterprise LTSC) and Windows 11.
 Uses only the Python standard library for the HTTP layer plus a few minimal
 packages (mss, pyautogui, pyperclip, Pillow, pynput) loaded lazily inside the
 Windows backend. On Linux it runs with --dry-run (MockBackend) for tests.
+
+v1.3.3 unifies the "Copy connect info" / guide prompt: the dashboard
+(ui/index.html), the Tkinter launcher and the guide mini-app generator all
+produce the same 5-step connect message (address placeholder, secure input
+card for the token, then health check, headers, screenshot/click, blocked or
+paused handling and the task line). HTTP behaviour and every security rule
+are unchanged from v1.3.2.
 
 v1.3.2 moves the topmost red REMOTE ON / PAUSED badge to the top centre of
 the primary screen and sizes it from the label's own requested size plus
@@ -140,7 +147,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 
 # ---- hard limits (not configurable on purpose) -------------------------------
 NONCE_WINDOW_SECONDS = 60          # allowed clock skew for X-Timestamp
@@ -2331,7 +2338,7 @@ def main(argv=None) -> int:
     dpi_mode = enable_dpi_awareness()
     if sys.platform == "win32" and dpi_mode not in DPI_AWARENESS_OK_MODES:
         print(f"[PC-Bridge] DPI 인식 설정 실패({dpi_mode}) — 고배율 화면에서 좌표·캡처가 어긋날 수 있습니다.")
-    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.2 로컬 보안 제어 서버")
+    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.3 로컬 보안 제어 서버")
     parser.add_argument("--config", default=None, help="config.json 경로")
     parser.add_argument("--base-dir", default=None, help="state/logs 기준 폴더 (기본: 이 파일 폴더)")
     parser.add_argument("--port", type=int, default=None, help="config 의 port 덮어쓰기")

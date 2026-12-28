@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.2 — GUI launcher (Python standard library only, tkinter).
+"""PC-Bridge v1.3.3 — GUI launcher (Python standard library only, tkinter).
 
 A friendly, console-free control panel for the PC-Bridge local server:
 
@@ -44,7 +44,7 @@ from pathlib import Path
 from tkinter import font as tkfont
 
 APP_NAME = "PC-Bridge"
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.3.3"
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
@@ -1559,41 +1559,60 @@ class LauncherApp:
     def _connect_text(self) -> str:
         """Ready-to-paste message for Pickle (same wording as ui/index.html).
 
-        v1.3.2: starts in plain language a person can paste straight into a
-        chat; the developer-only header rules move to a short '[For Pickle]'
-        block at the bottom. The token value and any personal Tailscale address
-        are never included.
+        v1.3.3: the same 5-step connect prompt as the dashboard's
+        "Copy connect info" tile and the guide mini-app's buildPcPrompt.
+        The address placeholder is the generic Tailscale example plus a
+        same-PC loopback line. The token value and any personal Tailscale
+        address are never included.
         """
         addr = f"http://{self.config['bind_host']}:{self.config['port']}"
+        base = "https://내PC이름.tailnet.ts.net"
+        en_base = "https://my-pc-name.tailnet.ts.net"
         if self.lang == "en":
             return (
-                "Connect to my PC (PC-Bridge)!\n"
+                f"Connect to the PC-Bridge v{APP_VERSION} installed on my PC.\n"
                 "\n"
-                "My PC address: (paste your Tailscale address here — e.g. https://my-pc-name.tailnet.ts.net)\n"
-                f"Same PC only: {addr}\n"
-                "Don't put the security token in this chat — ask for it with the secure input card instead.\n"
-                f"Emergency stop: {EMERGENCY_HOTKEY}\n"
+                f"- Address: {en_base}\n"
+                f"  (Same PC: {addr})\n"
+                "- Token: I won't put it in chat — please ask for it with the secure input card.\n"
+                f"- Emergency stop: {EMERGENCY_HOTKEY}\n"
                 "\n"
-                f"[For Pickle · PC-Bridge v{APP_VERSION}]\n"
-                "Headers (3): Authorization: Bearer <token> · "
-                "X-Timestamp: <current UTC epoch seconds> · X-Nonce: <fresh random string per request>\n"
-                "Check order: GET /health (no token needed) -> GET /window -> GET /screenshot\n"
-                "Note: the token value is intentionally NOT included here. "
-                "Keep it and share it separately, like a password.\n"
+                "How to connect:\n"
+                f"1. Run GET {en_base}/health to check that the server is alive. "
+                "If it returns {\"ok\": true, \"paused\": false}, it's normal.\n"
+                "2. With the token from the secure input card, add these headers to every request:\n"
+                "   Authorization: Bearer <token from the secure card>\n"
+                "   X-Timestamp: current Unix time in seconds (±60 seconds)\n"
+                "   X-Nonce: a different random string for each request\n"
+                "3. Use GET /screenshot to get the full screen "
+                "(confirm the base coordinates from origin_x·origin_y·width·height in the response), "
+                "look at the screen, and act with POST /click {\"x\": …, \"y\": …}, etc. "
+                "(/move, /double_click, /drag, /scroll, /type, and /app/launch are also available)\n"
+                "4. If 403 window_blocked comes back, don't touch that window and let me know. "
+                "If 503 paused comes back, it's paused — wait until I resume it in the dashboard.\n"
+                "5. Task: (write the task you want here)"
             )
         return (
-            "내 PC(PC-Bridge)에 연결해 줘!\n"
+            f"내 PC에 설치한 PC-Bridge v{APP_VERSION}에 연결해 줘.\n"
             "\n"
-            "내 PC 주소: (여기에 Tailscale 주소를 붙여넣어 — 예: https://내PC이름.tailnet.ts.net)\n"
-            f"같은 PC에서만 쓸 때: {addr}\n"
-            "보안 토큰은 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.\n"
-            f"비상 정지: {EMERGENCY_HOTKEY}\n"
+            f"- 주소: {base}\n"
+            f"  (같은 PC: {addr})\n"
+            "- 토큰: 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.\n"
+            f"- 비상 정지: {EMERGENCY_HOTKEY}\n"
             "\n"
-            f"[피클 참고용 · PC-Bridge v{APP_VERSION}]\n"
-            "헤더 3개: Authorization: Bearer <토큰> · "
-            "X-Timestamp: <현재 UTC epoch 초> · X-Nonce: <요청마다 새 랜덤 문자열>\n"
-            "확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot\n"
-            "※ 토큰 값은 이 안내에 넣지 않았습니다. 비밀번호처럼 안전한 곳에 따로 보관·전달하세요.\n"
+            "연결 방법:\n"
+            f"1. GET {base}/health 로 서버가 살아 있는지 확인해. "
+            "{\"ok\": true, \"paused\": false} 이면 정상이야.\n"
+            "2. 보안 입력 카드로 받은 토큰으로 모든 요청에 헤더를 붙여:\n"
+            "   Authorization: Bearer <보안 카드로 받은 토큰>\n"
+            "   X-Timestamp: 현재 유닉스 시각(초, ±60초 이내)\n"
+            "   X-Nonce: 매 요청마다 다른 임의 문자열\n"
+            "3. GET /screenshot 으로 전체 화면을 받아(응답의 origin_x·origin_y·width·height로 기준 좌표 확인) 화면을 보고, "
+            "POST /click {\"x\": …, \"y\": …} 등으로 조작해 줘. "
+            "(/move·/double_click·/drag·/scroll·/type·/app/launch 사용 가능)\n"
+            "4. 403 window_blocked 가 오면 그 창은 건드리지 말고 알려 줘. "
+            "503 paused 이면 일시정지 상태니 내가 대시보드에서 재개할 때까지 기다려 줘.\n"
+            "5. 할 일: (여기에 원하는 작업을 적으세요)"
         )
 
     def copy_connect_info(self):

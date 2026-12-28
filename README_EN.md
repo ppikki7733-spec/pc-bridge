@@ -1,4 +1,4 @@
-# PC-Bridge v1.3.2
+# PC-Bridge v1.3.3
 
 [한국어](README.md) | **English**
 
@@ -6,16 +6,16 @@ A **local-only remote-control bridge** that lets an AI agent (Pickle and others)
 
 - **Repository**: <https://github.com/ppikki7733-spec/pc-bridge>
 - **Latest release (download)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/latest>
-- **v1.3.2 zip (direct)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.3.2/pc-bridge-v1.3.2.zip>
+- **v1.3.3 zip (direct)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.3.3/pc-bridge-v1.3.3.zip>
 - **License**: MIT ([LICENSE](LICENSE))
 
 ## 3-minute quick start
 
 1. Install **Python 3.11 or newer** — <https://www.python.org/downloads/windows/> (tick **“Add python.exe to PATH”** on the first screen)
-2. Download the **v1.3.2 zip** above and extract it to a folder of your choice (e.g. `C:\PC-Bridge`)
+2. Download the **v1.3.3 zip** above and extract it to a folder of your choice (e.g. `C:\PC-Bridge`)
 3. Double-click **`start-ui.bat` (recommended — modern local dashboard)** — with no black console, the **local dashboard (`dashboard.py` + `ui/index.html`)** opens in an Edge/Chrome app-mode window (980×740, no address bar). Press **`Start`**: missing packages are installed automatically (first run only) and the server starts. If there is no token yet, use the **`Token & reissue`** tile to show a **token once** — copy it now. (The classic console way via `start.bat` still works too.)
 4. To connect from outside, install and sign in to **Tailscale** → in PowerShell run `tailscale serve --bg 8787` (recommended: visible only to your own Tailscale devices) or `tailscale funnel --bg 8787` (exposed to the whole internet — only when really needed)
-5. Give your AI agent the **address (`https://<my-pc>.<tailnet>.ts.net`) and the token**, and connect.
+5. Paste the dashboard's **`Copy connect info`** message into your Pickle chat to connect (the token is never written in chat — enter it only in the secure input card Pickle shows).
 
 > The server listens only on `127.0.0.1:8787`, and every real request is refused without the token + `X-Timestamp` (±60 s) + `X-Nonce` signature. The detailed steps continue from [1. Install](#1-install-3-minutes) below.
 
@@ -32,6 +32,8 @@ A **local-only remote-control bridge** that lets an AI agent (Pickle and others)
 - No token, nonce, typed text or screenshot data is written to the logs (`logs\audit.log`).
 
 ## Changelog
+
+**What's new in v1.3.3** — the **connect prompt is now unified**: the dashboard's `Copy connect info` tile (`ui/index.html`), the Tkinter launcher (`launcher.py`) and the guide mini-app generator (`buildPcPrompt`) all produce the same **5-step structure** — first line `Connect to the PC-Bridge v1.3.3 installed on my PC.` (KO: `내 PC에 설치한 PC-Bridge v1.3.3에 연결해 줘.`), an `- Address:` line (dashboard/launcher: the generic `https://my-pc-name.tailnet.ts.net` / `https://내PC이름.tailnet.ts.net` example plus a same-PC loopback line; guide generator: one `내 PC 주소` input), `- Token: ... secure input card`, `- Emergency stop: Ctrl + Alt + Shift + X`, then ① `GET <address>/health` → ② the three headers (`Authorization: Bearer <token from the secure card>` · `X-Timestamp` ±60 s · `X-Nonce`) → ③ `GET /screenshot` then `POST /click` etc. → ④ `403 window_blocked` / `503 paused` handling → ⑤ the task line. The guide generator's token input was removed. Real token values and personal Tailscale addresses are never included. Security rules and HTTP behaviour are the same as v1.3.2.
 
 **What's new in v1.3.2** — four fixes from trying v1.3.1 on a real 4K (200% scaling) secondary PC. ① The top **`REMOTE ON` badge** was a fixed 150×28 box pinned to the top-right corner, so at 4K 200% it clipped to `REMOTE O` and covered the window close button. It now sits at the **top centre** of the primary screen and is sized from the label's own requested size (`reqwidth` · `reqheight`) plus padding (+28 · +10, minimum 160×30), so nothing clips on 4K or FHD; when the text switches between `● PAUSED` and `● REMOTE ON`, the geometry is re-fitted and stays centred (`overlay_badge_size` · `overlay_badge_geometry` · `fit_overlay_badge`). ② **`Copy connect info`** (dashboard tile and Tkinter launcher, KO/EN) is now a **ready-to-paste message in plain language** instead of developer terms, with the three headers and check order moved to a short `[For Pickle]` block at the bottom (never includes a token value or personal Tailscale address). ③ The **`Allowed apps` list** grew from 128 px (3 rows) to 196 px (5 rows) with a clearer scrollbar track and thumb, and **auto-scrolls to the bottom** right after an app is added so the new row is visible. ④ A second note line was added to the card: **`Desktop icons can be launched · File Explorer and sensitive windows stay blocked`**. `test_security.py` now has 157 tests, and the three previews were refreshed for v1.3.2. Security rules and HTTP behaviour are the same as v1.3.1.
 
@@ -51,7 +53,7 @@ A **local-only remote-control bridge** that lets an AI agent (Pickle and others)
 
 **What's new in v1.1** — full mouse support: move (`/move`) · double-click (`/double_click`, `/click clicks:2`) · drag (`/drag`, for the CapCut timeline and clips) · scroll (`/scroll`). With `allow_all_windows: true` every normal window can be controlled (desktop, taskbar, CapCut, Chrome, Edge, Notepad, Excel, …), and **blocked keywords (`blocked_window_keywords`) always take priority**. The token lifetime became 7 days (10080 min) and the idle timeout 3 hours (180 min), and `allowed_apps` gained chrome, edge and notepad.
 
-## 0. Modern dashboard — local web UI (v1.3.2)
+## 0. Modern dashboard — local web UI (v1.3.3)
 
 Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui/index.html`)** with no black console window. It uses only Python's standard library (`http.server`), so **there is nothing extra to install**, and on Windows it opens automatically in an **Edge/Chrome app-mode window (980×740, frameless single window)** — or the default browser if neither is found.
 
@@ -59,9 +61,9 @@ Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui
 
 | Area | What it does |
 |---|---|
-| **Header** | PC-Bridge symbol · `v1.3.2` chip · `KO / EN` segment · dark/light icon toggle · emergency-stop shortcut badge (`Ctrl` `Alt` `Shift` `X`) |
+| **Header** | PC-Bridge symbol · `v1.3.3` chip · `KO / EN` segment · dark/light icon toggle · emergency-stop shortcut badge (`Ctrl` `Alt` `Shift` `X`) |
 | **Hero status card** | Pulsing status dot (emerald `#10B981` running · amber `#F59E0B` paused · rose `#F43F5E` stopped/error · sky starting) with a large state title, address (`127.0.0.1:8787`) · PID · uptime · token time left. On the right: the **main power button (Start/Stop)** and the **Pause/Resume** button |
-| **Quick actions** | `Token & reissue` (modal) · `Copy connect info` (v1.3.2: a ready-to-paste chat message in plain language; never includes the token value) · `Open logs folder` |
+| **Quick actions** | `Token & reissue` (modal) · `Copy connect info` (v1.3.3: the 5-step connect prompt; never includes the token value) · `Open logs folder` |
 | **Protection status** | Checklist: local-only binding / Tailscale HTTPS advised / sensitive windows blocked (26 keywords) / 7-day sliding expiry |
 | **Allowed apps (v1.3.1 → v1.3.2)** | Manage `allowed_apps` in `config.json` right from the card. Each row: name · `.exe` path · **delete** button (confirm modal → removed at once); **`Add app`** button (top right) → modal with name + full `.exe` path (Windows **`Browse…`** button; type it manually if unavailable). Save toast: `Saved — applied immediately, no server restart needed`. v1.3.2: the list shows 5 rows with a clearer scrollbar and auto-scrolls to a newly added app; two note lines — `Saved changes apply immediately — no server restart` · `Desktop icons can be launched · File Explorer and sensitive windows stay blocked` |
 | **Live console** | Monospace log view, filter chips `All · Server · Launcher · Errors`, `Clear`, colour-coded time and tags, auto-scroll, status checked every 2 s |
@@ -73,7 +75,7 @@ Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui
 - **Local-only security** — the dashboard listens only on `127.0.0.1:8788` (the next free port if busy) and is unreachable from outside. Every `POST /api/*` must pass `Host` · `Origin` checks and a **CSRF token** that is recreated each run and embedded only in the served page (`X-PC-Bridge-CSRF`). The raw token is never returned or logged; only the reissue response carries the new token once (`Cache-Control: no-store`).
 - **Dashboard API** — `GET /api/status` · `POST /api/start` · `POST /api/pause` · `POST /api/resume` · `POST /api/stop` · `POST /api/token/regenerate` (`{"confirm": true}`) · `POST /api/logs/clear` · `POST /api/open-logs-folder` · `POST /api/connect/copied` · `POST /api/shutdown` (`{"stop_server": true|false}`) · (v1.3.1) `POST /api/apps/add` (`{"name", "path"}`) · `POST /api/apps/delete` (`{"name"}`) · `POST /api/apps/browse`. These are local dashboard endpoints, not remote-control endpoints.
 - **Live allowed-apps changes (v1.3.1)** — adding or removing an app in the dashboard rewrites only `allowed_apps` in `config.json` atomically, and the running `server.py` applies it on the next `POST /app/launch` (no restart). Hand edits to `config.json` are picked up the same way.
-- **Copy connect info (v1.3.2)** — the `Copy connect info` tile (and the same button in the Tkinter launcher) copies a message that can be pasted straight into a Pickle chat: `Connect to my PC (PC-Bridge)!` · address placeholder · ask for the token with the secure input card · emergency stop `Ctrl + Alt + Shift + X`, followed by a short `[For Pickle]` block with the three headers and check order (`GET /health -> /window -> /screenshot`). The token value and any personal Tailscale address are never included.
+- **Copy connect info (v1.3.3)** — the `Copy connect info` tile (and the same button in the Tkinter launcher) copies the **same 5-step connect prompt** as the guide mini-app generator: `Connect to the PC-Bridge v1.3.3 installed on my PC.` · `- Address: https://my-pc-name.tailnet.ts.net` (below it `(Same PC: http://127.0.0.1:8787)`) · `- Token: ... secure input card` · `- Emergency stop: Ctrl + Alt + Shift + X`, then ① `GET <address>/health` → ② the three headers (`Authorization: Bearer <token from the secure card>` · `X-Timestamp` ±60 s · `X-Nonce`) → ③ `GET /screenshot` then `POST /click` etc. → ④ `403 window_blocked` / `503 paused` handling → ⑤ the task line. The Korean prompt has the same structure. The token value and any personal Tailscale address are never included.
 - **Top `REMOTE ON` badge (v1.3.2)** — while the server runs on Windows, a red `● REMOTE ON` badge sits at the **top centre** of the primary screen (`● PAUSED` while paused). Its size is computed from the label plus padding, so it never clips on 4K 200% and no longer covers the window close button.
 - **Preview images**: [preview-modern-dark.png](preview-modern-dark.png) (Korean · dark · running + allowed-apps management · real logs) · [preview-modern-light.png](preview-modern-light.png) (Korean · light · paused) · [preview-modern-en.png](preview-modern-en.png) (English · dark · running)
 - Because only the **SHA-256 hash** is stored in `state\token.json`, the dashboard cannot show the raw token again. If you lost it, get a new one with `Reissue token` (the old token is revoked immediately and the running server picks up the new one at once).
@@ -85,7 +87,7 @@ Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui
 
 1. Install **Python 3.11 or newer** — <https://www.python.org/downloads/windows/>
    On the first install screen, be sure to tick **"Add python.exe to PATH"**.
-2. Extract this folder (`pc-bridge-v1.3.2`) to a path of your choice, e.g. `C:\PC-Bridge`.
+2. Extract this folder (`pc-bridge-v1.3.3`) to a path of your choice, e.g. `C:\PC-Bridge`.
 3. Double-click **`start-ui.bat` (recommended — modern dashboard)**. It proceeds as follows.
    - Python 3.11+ check → dashboard window opens (Edge/Chrome app mode 980×740) → **[Start]** → missing packages (`requirements.txt`) are installed automatically (first run only)
    - If `state\token.json` is missing → **`Token & reissue`** → **the token is shown once**; copy it now (only a hash is stored). Default lifetime 7 days.
@@ -94,6 +96,15 @@ Double-clicking `start-ui.bat` opens the **local dashboard (`dashboard.py` + `ui
    If you prefer the console, **double-clicking `start.bat`** still works the same way — it runs the same steps automatically in a console window.
 
 > **Recommended:** run it on a **dedicated standard user account** or **secondary PC**, not an administrator account. Do not run as administrator.
+
+### v1.3.2 → v1.3.3 upgrade notes
+
+**Only `server.py` · `dashboard.py` · `ui\index.html` · `launcher.py` · `start.bat` · `start-ui.bat` · `auth_setup.py` · `README*.md` · `test_security.py` and the three previews changed. `config.json` · `pause.bat` · `resume.bat` · `revoke.bat` · `state\` are the same.**
+
+1. Extract the new zip (`pc-bridge-v1.3.3.zip`) to a new folder, or copy the files above over your v1.3.2 folder.
+2. Keep your `state` folder (`state\token.json`) as-is — no token reissue needed.
+3. Reopen the dashboard (`start-ui.bat`): the header shows **`v1.3.3`**, and `Copy connect info` copies the new 5-step connect prompt.
+4. If the dashboard or server is already running, close and reopen once so the new code loads.
 
 ### v1.3.1 → v1.3.2 upgrade notes
 

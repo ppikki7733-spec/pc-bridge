@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.2 — automated security test-suite (stdlib unittest, no GUI needed).
+"""PC-Bridge v1.3.3 — automated security test-suite (stdlib unittest, no GUI needed).
 
 Run:  python3 test_security.py      (Linux / macOS / Windows, Python 3.11+)
 Every test starts a real HTTP server on 127.0.0.1 with an ephemeral port and the
 MockBackend, then checks the security guarantees end-to-end.
+
+v1.3.3 unifies the connect prompt: the dashboard (ui/index.html), the Tkinter
+launcher (launcher.py) and the guide mini-app generator all produce the same
+5-step connect message (address placeholder + same-PC line, secure input card
+for the token, then health check, headers, screenshot/click, blocked or paused
+handling and the task line) — never a token value or personal address.
 
 v1.3.2 adds: top-centre auto-sized REMOTE ON overlay badge helpers
 (overlay_badge_size / overlay_badge_geometry / fit_overlay_badge), the plain-
@@ -673,12 +679,12 @@ class TestScreenshotScopeV12(BaseCase):
         import inspect
         import io
 
-        self.assertEqual(server.VERSION, "1.3.2")
-        self.assertIn("PC-Bridge v1.3.2", (PKG_DIR / "start.bat").read_text(encoding="utf-8"))
+        self.assertEqual(server.VERSION, "1.3.3")
+        self.assertIn("PC-Bridge v1.3.3", (PKG_DIR / "start.bat").read_text(encoding="utf-8"))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             server._print_banner(server.load_config(PKG_DIR / "config.json"), dry_run=True)
-        self.assertIn("PC-Bridge v1.3.2", buf.getvalue())
+        self.assertIn("PC-Bridge v1.3.3", buf.getvalue())
         backend = server.MockBackend()
         # no-argument call (v1.0/v1.1 style) still works and defaults to full
         image = backend.capture_screen()
@@ -2246,7 +2252,7 @@ class TestSlidingConfigAndBanner(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             server._print_banner({**base_cfg, "sliding_token_ttl": True}, dry_run=True)
-        self.assertIn("PC-Bridge v1.3.2", buf.getvalue())
+        self.assertIn("PC-Bridge v1.3.3", buf.getvalue())
         self.assertIn("슬라이딩 만료: 켜짐(사용 시 자동 연장)", buf.getvalue())
 
         buf = io.StringIO()
@@ -2981,30 +2987,31 @@ class TestDashboardAllowedAppsAPI(unittest.TestCase):
             self.assertEqual(data["error"], "browse_unavailable")
             self.assertTrue(data.get("message"))
 
-    def test_version_is_1_3_2(self):
-        self.assertEqual(server.VERSION, "1.3.2")
-        self.assertEqual(dashboard.APP_VERSION, "1.3.2")
-        self.assertIn('VERSION = "1.3.2"',
+    def test_version_is_1_3_3(self):
+        self.assertEqual(server.VERSION, "1.3.3")
+        self.assertEqual(dashboard.APP_VERSION, "1.3.3")
+        self.assertIn('VERSION = "1.3.3"',
                       (PKG_DIR / "server.py").read_text(encoding="utf-8"))
-        self.assertIn('APP_VERSION = "1.3.2"',
+        self.assertIn('APP_VERSION = "1.3.3"',
                       (PKG_DIR / "dashboard.py").read_text(encoding="utf-8"))
-        self.assertIn('APP_VERSION = "1.3.2"',
+        self.assertIn('APP_VERSION = "1.3.3"',
                       (PKG_DIR / "launcher.py").read_text(encoding="utf-8"))
-        self.assertIn("PC-Bridge-Dashboard/1.3.2",
+        self.assertIn("PC-Bridge-Dashboard/1.3.3",
                       (PKG_DIR / "dashboard.py").read_text(encoding="utf-8"))
         status, data = self.d.request("GET", "/api/ping")
         self.assertEqual(status, 200)
-        self.assertEqual(data["version"], "1.3.2")
+        self.assertEqual(data["version"], "1.3.3")
         status, data = self.d.request("GET", "/api/status")
-        self.assertEqual(data["app"]["version"], "1.3.2")
+        self.assertEqual(data["app"]["version"], "1.3.3")
         html = (PKG_DIR / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("v1.3.0", html)
         self.assertNotIn("v1.3.1", html)
+        self.assertNotIn("v1.3.2", html)
         self.assertIn("__PCBRIDGE_VERSION__", html)
 
 
 # ==============================================================================
-# 14. v1.3.2 overlay badge (top-centre, auto-sized) + connect message + app list
+# 14. v1.3.2 overlay badge (top-centre, auto-sized) + app list; v1.3.3 connect prompt
 # ==============================================================================
 class _StubOverlayRoot:
     """Minimal Tk root stand-in for fit_overlay_badge()."""
@@ -3112,93 +3119,132 @@ class TestOverlayBadgeV132(unittest.TestCase):
         self.assertIn("cget(\"text\")", src)
 
 
-class TestConnectInfoV132(unittest.TestCase):
+class TestConnectInfoV133(unittest.TestCase):
+    """v1.3.3: the same 5-step connect prompt in the launcher and the dashboard."""
+
+    KO_EXPECTED = (
+        "내 PC에 설치한 PC-Bridge v1.3.3에 연결해 줘.\n"
+        "\n"
+        "- 주소: https://내PC이름.tailnet.ts.net\n"
+        "  (같은 PC: http://127.0.0.1:8787)\n"
+        "- 토큰: 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.\n"
+        "- 비상 정지: Ctrl + Alt + Shift + X\n"
+        "\n"
+        "연결 방법:\n"
+        "1. GET https://내PC이름.tailnet.ts.net/health 로 서버가 살아 있는지 확인해. {\"ok\": true, \"paused\": false} 이면 정상이야.\n"
+        "2. 보안 입력 카드로 받은 토큰으로 모든 요청에 헤더를 붙여:\n"
+        "   Authorization: Bearer <보안 카드로 받은 토큰>\n"
+        "   X-Timestamp: 현재 유닉스 시각(초, ±60초 이내)\n"
+        "   X-Nonce: 매 요청마다 다른 임의 문자열\n"
+        "3. GET /screenshot 으로 전체 화면을 받아(응답의 origin_x·origin_y·width·height로 기준 좌표 확인) 화면을 보고, POST /click {\"x\": …, \"y\": …} 등으로 조작해 줘. (/move·/double_click·/drag·/scroll·/type·/app/launch 사용 가능)\n"
+        "4. 403 window_blocked 가 오면 그 창은 건드리지 말고 알려 줘. 503 paused 이면 일시정지 상태니 내가 대시보드에서 재개할 때까지 기다려 줘.\n"
+        "5. 할 일: (여기에 원하는 작업을 적으세요)"
+    )
+    EN_EXPECTED = (
+        "Connect to the PC-Bridge v1.3.3 installed on my PC.\n"
+        "\n"
+        "- Address: https://my-pc-name.tailnet.ts.net\n"
+        "  (Same PC: http://127.0.0.1:8787)\n"
+        "- Token: I won't put it in chat — please ask for it with the secure input card.\n"
+        "- Emergency stop: Ctrl + Alt + Shift + X\n"
+        "\n"
+        "How to connect:\n"
+        "1. Run GET https://my-pc-name.tailnet.ts.net/health to check that the server is alive. If it returns {\"ok\": true, \"paused\": false}, it's normal.\n"
+        "2. With the token from the secure input card, add these headers to every request:\n"
+        "   Authorization: Bearer <token from the secure card>\n"
+        "   X-Timestamp: current Unix time in seconds (±60 seconds)\n"
+        "   X-Nonce: a different random string for each request\n"
+        "3. Use GET /screenshot to get the full screen (confirm the base coordinates from origin_x·origin_y·width·height in the response), look at the screen, and act with POST /click {\"x\": …, \"y\": …}, etc. (/move, /double_click, /drag, /scroll, /type, and /app/launch are also available)\n"
+        "4. If 403 window_blocked comes back, don't touch that window and let me know. If 503 paused comes back, it's paused — wait until I resume it in the dashboard.\n"
+        "5. Task: (write the task you want here)"
+    )
+
     def _launcher_connect_block(self):
         src = _read_pkg("launcher.py")
         start = src.index("    def _connect_text(self)")
         end = src.index("    def copy_connect_info(self)")
         return src[start:end]
 
-    def test_launcher_connect_message_is_plain_language(self):
+    def _run_launcher_connect(self, lang):
+        """Run launcher.py's _connect_text() source without importing tkinter."""
+        import textwrap
         block = self._launcher_connect_block()
-        # Korean user-facing part
-        self.assertIn("내 PC(PC-Bridge)에 연결해 줘!", block)
-        self.assertIn("내 PC 주소:", block)
-        self.assertIn("https://내PC이름.tailnet.ts.net", block)
-        self.assertIn("보안 토큰은 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.", block)
-        self.assertIn("비상 정지:", block)
-        # Korean [피클 참고용] block
-        self.assertIn("[피클 참고용", block)
-        self.assertIn("Authorization: Bearer <토큰>", block)
-        self.assertIn("X-Timestamp", block)
-        self.assertIn("X-Nonce", block)
-        self.assertIn("확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot", block)
-        # English user-facing part
-        self.assertIn("Connect to my PC (PC-Bridge)!", block)
-        self.assertIn("My PC address:", block)
-        self.assertIn("https://my-pc-name.tailnet.ts.net", block)
-        self.assertIn("secure input card", block)
-        self.assertIn("Emergency stop:", block)
-        # English [For Pickle] block
-        self.assertIn("[For Pickle", block)
-        self.assertIn("Authorization: Bearer <token>", block)
-        self.assertIn("Check order: GET /health (no token needed) -> GET /window -> GET /screenshot", block)
-        # the easy part comes FIRST, the developer block comes LAST
-        self.assertLess(block.index("내 PC(PC-Bridge)에 연결해 줘!"),
-                        block.index("[피클 참고용 · PC-Bridge"))
-        self.assertLess(block.index("Connect to my PC (PC-Bridge)!"),
-                        block.index("[For Pickle · PC-Bridge"))
-        # old developer-first wording is gone
-        self.assertNotIn("[PC-Bridge v{APP_VERSION} 연결 안내]", block)
-        self.assertNotIn("[PC-Bridge v{APP_VERSION} connect info]", block)
+        fn_src = textwrap.dedent(block).strip()
+        ns = {"APP_VERSION": "1.3.3", "EMERGENCY_HOTKEY": "Ctrl + Alt + Shift + X"}
+        exec(compile(fn_src, "launcher_connect_text", "exec"), ns)
+        stub = type("Stub", (), {"config": {"bind_host": "127.0.0.1", "port": 8787}, "lang": lang})()
+        return ns["_connect_text"](stub)
+
+    def test_launcher_connect_message_is_the_v133_prompt(self):
+        self.assertEqual(self._run_launcher_connect("ko"), self.KO_EXPECTED)
+        self.assertEqual(self._run_launcher_connect("en"), self.EN_EXPECTED)
+        block = self._launcher_connect_block()
+        # both languages have the same 5-step structure
+        for text in (self.KO_EXPECTED, self.EN_EXPECTED):
+            for step in ("1. ", "2. ", "3. ", "4. ", "5. "):
+                self.assertIn("\n" + step, text)
+        # old wording is gone
+        for old in ("내 PC(PC-Bridge)에 연결해 줘!", "Connect to my PC (PC-Bridge)!",
+                    "[피클 참고용", "[For Pickle", "헤더 3개", "Headers (3)",
+                    "확인 순서:", "Check order:"):
+            self.assertNotIn(old, block)
         # free of personal data and real token values
         self.assertIsNone(re.search(r"Bearer (?!<)[A-Za-z0-9_\-]{20,}", block))
         self.assertIsNone(re.search(r"\b0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}\b", block))
         self.assertIsNone(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", block))
 
-    def test_dashboard_connect_text_plain_language_and_order(self):
+    def test_dashboard_connect_text_is_the_same_prompt(self):
         html = _read_pkg("ui/index.html")
         start = html.index("function connectText()")
         end = html.index("function doCopyConnect()")
         block = html[start:end]
+        self.assertIn("var base = 'https://내PC이름.tailnet.ts.net';", block)
+        self.assertIn("var enBase = 'https://my-pc-name.tailnet.ts.net';", block)
         for phrase in (
-            "내 PC(PC-Bridge)에 연결해 줘!",
-            "내 PC 주소:",
-            "https://내PC이름.tailnet.ts.net",
-            "같은 PC에서만 쓸 때: ",
-            "보안 토큰은 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.",
-            "비상 정지: Ctrl + Alt + Shift + X",
-            "[피클 참고용 · PC-Bridge v__PCBRIDGE_VERSION__]",
-            "헤더 3개: Authorization: Bearer <토큰>",
-            "X-Timestamp: <현재 UTC epoch 초>",
-            "X-Nonce: <요청마다 새 랜덤 문자열>",
-            "확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot",
-            "Connect to my PC (PC-Bridge)!",
-            "My PC address:",
-            "https://my-pc-name.tailnet.ts.net",
-            "Same PC only: ",
-            "secure input card",
-            "Emergency stop: Ctrl + Alt + Shift + X",
-            "[For Pickle · PC-Bridge v__PCBRIDGE_VERSION__]",
-            "Headers (3): Authorization: Bearer <token>",
-            "X-Timestamp: <current UTC epoch seconds>",
-            "X-Nonce: <fresh random string per request>",
-            "Check order: GET /health (no token needed) -> GET /window -> GET /screenshot",
+            "'내 PC에 설치한 PC-Bridge v__PCBRIDGE_VERSION__에 연결해 줘.\\n'",
+            "'- 주소: ' + base + '\\n'",
+            "'  (같은 PC: ' + addr + ')\\n'",
+            "- 토큰: 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.\\n",
+            "- 비상 정지: Ctrl + Alt + Shift + X\\n",
+            "연결 방법:\\n",
+            "'1. GET ' + base + '/health 로 서버가 살아 있는지 확인해. {\"ok\": true, \"paused\": false} 이면 정상이야.\\n'",
+            "2. 보안 입력 카드로 받은 토큰으로 모든 요청에 헤더를 붙여:\\n",
+            "Authorization: Bearer <보안 카드로 받은 토큰>\\n",
+            "X-Timestamp: 현재 유닉스 시각(초, ±60초 이내)\\n",
+            "X-Nonce: 매 요청마다 다른 임의 문자열\\n",
+            "3. GET /screenshot 으로 전체 화면을 받아(응답의 origin_x·origin_y·width·height로 기준 좌표 확인) 화면을 보고, POST /click {\"x\": …, \"y\": …} 등으로 조작해 줘. (/move·/double_click·/drag·/scroll·/type·/app/launch 사용 가능)\\n",
+            "4. 403 window_blocked 가 오면 그 창은 건드리지 말고 알려 줘. 503 paused 이면 일시정지 상태니 내가 대시보드에서 재개할 때까지 기다려 줘.\\n",
+            "5. 할 일: (여기에 원하는 작업을 적으세요)",
+            "'Connect to the PC-Bridge v__PCBRIDGE_VERSION__ installed on my PC.\\n'",
+            "'- Address: ' + enBase + '\\n'",
+            "'  (Same PC: ' + addr + ')\\n'",
+            "please ask for it with the secure input card.\\n",
+            "- Emergency stop: Ctrl + Alt + Shift + X\\n",
+            "How to connect:\\n",
+            "1. Run GET ' + enBase + '/health to check that the server is alive. If it returns {\"ok\": true, \"paused\": false}, it\\'s normal.\\n",
+            "2. With the token from the secure input card, add these headers to every request:\\n",
+            "Authorization: Bearer <token from the secure card>\\n",
+            "X-Timestamp: current Unix time in seconds (±60 seconds)\\n",
+            "X-Nonce: a different random string for each request\\n",
+            "3. Use GET /screenshot to get the full screen (confirm the base coordinates from origin_x·origin_y·width·height in the response), look at the screen, and act with POST /click {\"x\": …, \"y\": …}, etc. (/move, /double_click, /drag, /scroll, /type, and /app/launch are also available)\\n",
+            "4. If 403 window_blocked comes back, don\\'t touch that window and let me know. If 503 paused comes back, it\\'s paused — wait until I resume it in the dashboard.\\n",
+            "5. Task: (write the task you want here)",
         ):
             self.assertIn(phrase, block)
-        self.assertLess(block.index("내 PC(PC-Bridge)에 연결해 줘!"),
-                        block.index("[피클 참고용 · PC-Bridge"))
-        self.assertLess(block.index("Connect to my PC (PC-Bridge)!"),
-                        block.index("[For Pickle · PC-Bridge"))
-        self.assertNotIn("[PC-Bridge v__PCBRIDGE_VERSION__ 연결 안내]", block)
-        self.assertNotIn("Required headers: Authorization: Bearer <token>", block)
-        self.assertNotIn("PC-Bridge v1.3.1", block)
-        self.assertNotIn("PC-Bridge v1.3.2", block)  # version comes from __PCBRIDGE_VERSION__
+        # 5-step order in both languages
+        for marker in ("'연결 방법:\\n'", "'How to connect:\\n'"):
+            base_i = block.index(marker)
+            idx = [block.index(s, base_i) for s in ("'1. ", "'2. ", "'3. ", "'4. ", "'5. ")]
+            self.assertEqual(idx, sorted(idx))
+        for old in ("내 PC(PC-Bridge)에 연결해 줘!", "Connect to my PC (PC-Bridge)!",
+                    "[피클 참고용", "[For Pickle", "헤더 3개", "Headers (3)",
+                    "확인 순서:", "Check order:", "v1.3.2", "v1.3.1"):
+            self.assertNotIn(old, block)
         self.assertIsNone(re.search(r"Bearer (?!<)[A-Za-z0-9_\-]{20,}", block))
         self.assertIsNone(re.search(r"\b0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}\b", block))
         self.assertIsNone(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", block))
 
-    def test_served_page_has_new_connect_and_note_copy(self):
+    def test_served_page_has_v133_connect_copy(self):
         d = DashHarness()
         self.addCleanup(d.close)
         conn = http.client.HTTPConnection("127.0.0.1", d.port, timeout=10)
@@ -3207,8 +3253,10 @@ class TestConnectInfoV132(unittest.TestCase):
         html = resp.read().decode("utf-8")
         conn.close()
         self.assertEqual(resp.status, 200)
-        self.assertIn("v1.3.2", html)  # footer uses __PCBRIDGE_VERSION__
-        self.assertIn("내 PC(PC-Bridge)에 연결해 줘!", html)
+        self.assertIn("v1.3.3", html)  # version comes from __PCBRIDGE_VERSION__
+        self.assertIn("내 PC에 설치한 PC-Bridge v1.3.3에 연결해 줘.", html)
+        self.assertIn("채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.", html)
+        self.assertNotIn("내 PC(PC-Bridge)에 연결해 줘!", html)
         self.assertIn("바탕화면 아이콘은 실행 가능 · 파일 탐색기 등 민감 창은 차단", html)
         self.assertIn("Desktop icons can be launched · File Explorer and sensitive windows stay blocked", html)
 
