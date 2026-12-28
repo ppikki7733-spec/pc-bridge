@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.1 — GUI launcher (Python standard library only, tkinter).
+"""PC-Bridge v1.3.2 — GUI launcher (Python standard library only, tkinter).
 
 A friendly, console-free control panel for the PC-Bridge local server:
 
@@ -17,8 +17,9 @@ A friendly, console-free control panel for the PC-Bridge local server:
     prefix (the raw token is never stored — state/token.json holds only the
     SHA-256 hash). "Reissue" runs auth_setup.py and shows the brand-new token
     exactly once, in a dedicated one-time dialog (never written to the log).
-  * Copy connect info: one short paragraph with address + header rules; the
-    real token value is never included.
+  * Copy connect info: one ready-to-paste message for Pickle (same wording
+    as the dashboard's "Copy connect info" tile); the real token value is
+    never included.
 
 No third-party packages are needed (Python 3.11+ with tkinter is enough).
 
@@ -43,7 +44,7 @@ from pathlib import Path
 from tkinter import font as tkfont
 
 APP_NAME = "PC-Bridge"
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.3.2"
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
@@ -1556,28 +1557,43 @@ class LauncherApp:
 
     # ------------------------------------------------------------------ clipboard
     def _connect_text(self) -> str:
+        """Ready-to-paste message for Pickle (same wording as ui/index.html).
+
+        v1.3.2: starts in plain language a person can paste straight into a
+        chat; the developer-only header rules move to a short '[For Pickle]'
+        block at the bottom. The token value and any personal Tailscale address
+        are never included.
+        """
         addr = f"http://{self.config['bind_host']}:{self.config['port']}"
         if self.lang == "en":
             return (
-                f"[PC-Bridge v{APP_VERSION} connect info]\n"
-                f"- Address (same PC): {addr}\n"
-                f"- Address (remote, with Tailscale on): https://<my-pc>.<tailnet>.ts.net\n"
-                f"- Required headers: Authorization: Bearer <token>, "
-                f"X-Timestamp: <current UTC epoch seconds>, X-Nonce: <fresh random string per request>\n"
-                f"- Check order: GET /health (no token needed) -> GET /window -> GET /screenshot\n"
-                f"- Emergency stop: {EMERGENCY_HOTKEY}\n"
-                f"Note: the token value is intentionally NOT included here. "
-                f"Keep it and share it separately, like a password.\n"
+                "Connect to my PC (PC-Bridge)!\n"
+                "\n"
+                "My PC address: (paste your Tailscale address here — e.g. https://my-pc-name.tailnet.ts.net)\n"
+                f"Same PC only: {addr}\n"
+                "Don't put the security token in this chat — ask for it with the secure input card instead.\n"
+                f"Emergency stop: {EMERGENCY_HOTKEY}\n"
+                "\n"
+                f"[For Pickle · PC-Bridge v{APP_VERSION}]\n"
+                "Headers (3): Authorization: Bearer <token> · "
+                "X-Timestamp: <current UTC epoch seconds> · X-Nonce: <fresh random string per request>\n"
+                "Check order: GET /health (no token needed) -> GET /window -> GET /screenshot\n"
+                "Note: the token value is intentionally NOT included here. "
+                "Keep it and share it separately, like a password.\n"
             )
         return (
-            f"[PC-Bridge v{APP_VERSION} 연결 안내]\n"
-            f"- 주소(같은 PC): {addr}\n"
-            f"- 주소(밖에서, Tailscale 켰을 때): https://<내-PC>.<tailnet>.ts.net\n"
-            f"- 인증 헤더 3개: Authorization: Bearer <토큰>, "
-            f"X-Timestamp: <현재 UTC epoch 초>, X-Nonce: <요청마다 새 랜덤 문자열>\n"
-            f"- 확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot\n"
-            f"- 비상 정지: {EMERGENCY_HOTKEY}\n"
-            f"※ 토큰 값은 이 안내에 넣지 않았습니다. 비밀번호처럼 안전한 곳에 따로 보관·전달하세요.\n"
+            "내 PC(PC-Bridge)에 연결해 줘!\n"
+            "\n"
+            "내 PC 주소: (여기에 Tailscale 주소를 붙여넣어 — 예: https://내PC이름.tailnet.ts.net)\n"
+            f"같은 PC에서만 쓸 때: {addr}\n"
+            "보안 토큰은 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.\n"
+            f"비상 정지: {EMERGENCY_HOTKEY}\n"
+            "\n"
+            f"[피클 참고용 · PC-Bridge v{APP_VERSION}]\n"
+            "헤더 3개: Authorization: Bearer <토큰> · "
+            "X-Timestamp: <현재 UTC epoch 초> · X-Nonce: <요청마다 새 랜덤 문자열>\n"
+            "확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot\n"
+            "※ 토큰 값은 이 안내에 넣지 않았습니다. 비밀번호처럼 안전한 곳에 따로 보관·전달하세요.\n"
         )
 
     def copy_connect_info(self):

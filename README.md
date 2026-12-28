@@ -1,4 +1,4 @@
-# PC-Bridge v1.3.1
+# PC-Bridge v1.3.2
 
 **한국어** | [English](README_EN.md)
 
@@ -6,13 +6,13 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
 
 - **저장소**: <https://github.com/ppikki7733-spec/pc-bridge>
 - **최신 릴리스(다운로드)**: <https://github.com/ppikki7733-spec/pc-bridge/releases/latest>
-- **v1.3.1 zip 직접 받기**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.3.1/pc-bridge-v1.3.1.zip>
+- **v1.3.2 zip 직접 받기**: <https://github.com/ppikki7733-spec/pc-bridge/releases/download/v1.3.2/pc-bridge-v1.3.2.zip>
 - **라이선스**: MIT ([LICENSE](LICENSE))
 
 ## 3분 빠른 시작
 
 1. **Python 3.11 이상** 설치 — <https://www.python.org/downloads/windows/> (첫 화면에서 **“Add python.exe to PATH”** 체크)
-2. 위 **v1.3.1 zip**을 받아 원하는 폴더(예: `C:\PC-Bridge`)에 압축 해제
+2. 위 **v1.3.2 zip**을 받아 원하는 폴더(예: `C:\PC-Bridge`)에 압축 해제
 3. **`start-ui.bat` 더블클릭 (권장 — 모던 로컬 대시보드)** — 검은 콘솔 창 없이 **로컬 대시보드(`dashboard.py` + `ui/index.html`)** 가 Edge/Chrome 앱 모드 창(980×740, 주소창 없음)으로 열립니다. **`시작`** 을 누르면 필요한 패키지를 자동 설치(최초 1회)하고 서버를 켭니다. 토큰이 없으면 **`토큰 확인 · 재발급`** 타일로 **토큰을 화면에 한 번만** 보여 줍니다 — 지금 복사해 두세요. (콘솔이 편하시면 기존 `start.bat` 그대로도 됩니다.)
 4. 밖에서 접속하려면 **Tailscale** 설치·로그인 → PowerShell에서 `tailscale serve --bg 8787` (권장: 내 Tailscale 기기에만 노출) 또는 `tailscale funnel --bg 8787`(인터넷 전체 노출 — 꼭 필요할 때만)
 5. AI 에이전트에 **주소(`https://<내-PC>.<tailnet>.ts.net`)와 토큰**을 알려 주고 연결합니다.
@@ -32,6 +32,8 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
 
 ## 변경 이력
 
+**v1.3.2의 변경점** — 4K(배율 200%) 보조 PC에서 v1.3.1을 직접 써 보고 찾은 4가지를 고쳤습니다. ① 상단 **`REMOTE ON` 배지**가 오른쪽 위 고정 150×28 상자라 4K 200%에서 `REMOTE O`로 잘리고 창 닫기 버튼을 가리던 문제를 고쳐, **화면 상단 가운데**에 놓고 라벨의 실제 크기(`reqwidth`·`reqheight`)에 여백(+28·+10, 최소 160×30)을 더해 자동 계산하므로 4K·FHD 모두 잘리지 않습니다. `● PAUSED` ↔ `● REMOTE ON` 전환 때 크기가 달라지면 위치를 다시 가운데로 맞춥니다(`overlay_badge_size`·`overlay_badge_geometry`·`fit_overlay_badge`). ② **`연결 안내 복사`**(대시보드 타일·Tkinter 런처 모두, KO/EN)를 개발자 용어 대신 **피클 채팅창에 그대로 붙여넣는 쉬운 문장**으로 바꾸고, 헤더 3개·확인 순서는 맨 아래 `[피클 참고용]`에 짧게 분리했습니다(실제 토큰·개인 Tailscale 주소는 넣지 않음). ③ **`허용된 앱` 목록**의 `max-height`를 128px(3개) → 196px(5개)로 늘리고 스크롤바 트랙·손잡이 대비를 높였으며, 앱을 추가하면 목록이 맨 아래로 자동 스크롤해 방금 추가한 앱이 바로 보입니다. ④ 카드 안내에 **`바탕화면 아이콘은 실행 가능 · 파일 탐색기 등 민감 창은 차단`** 줄을 추가했습니다(EN: `Desktop icons can be launched · File Explorer and sensitive windows stay blocked`). `test_security.py` 는 157개 테스트로 늘었고, 미리보기 3장을 v1.3.2 화면으로 갱신했습니다. 보안 규칙과 HTTP 동작은 v1.3.1과 같습니다.
+
 **v1.3.1의 변경점** — 대시보드에서 **`allowed_apps`(허용된 앱)를 직접 추가·삭제**할 수 있고, 저장한 내용이 **서버를 재시작하지 않아도 바로** 적용됩니다. 대시보드의 **`허용된 앱` 카드**에 현재 목록(이름 · `.exe` 경로)이 보이고, 각 행의 휴지통 버튼으로 삭제(확인 모달) → 즉시 반영, **`+ 앱 추가`** 버튼으로 이름(영문·숫자·밑줄·하이픈 1~40자, 예: `capcut`) + `.exe` 전체 경로를 입력하거나 Windows에서는 **`파일 찾기`**(Tkinter 파일 대화상자 `/api/apps/browse`; 불가 시 직접 입력 안내)로 추가합니다. 저장은 `config.json`의 **`allowed_apps`만** 임시 파일 → `os.replace` 로 **원자적**으로 다시 쓰고 다른 설정은 건드리지 않으며, 저장 즉시 대시보드 로그(`logs\dashboard.log`)에 남습니다. 서버는 `POST /app/launch` 마다 `config.json`의 변경 여부(`mtime_ns`·크기·inode)를 확인해 **`allowed_apps`만** 다시 읽어 **재시작 없이 즉시 반영**하고, 파일이 깨졌거나 없으면 직전 값을 유지합니다(다른 보안 설정은 절대 다시 읽지 않음). 실행 시 **위험 실행 파일 차단**이 한 번 더 적용되어 `cmd.exe`, `powershell.exe`, `pwsh.exe`, `wt.exe`, `windowsterminal.exe`, `regedit.exe`, `reg.exe`, `taskmgr.exe`, `explorer.exe`, `mmc.exe`, `control.exe`, `rundll32.exe`, `cscript.exe`, `wscript.exe`, `mshta.exe`, `schtasks.exe`, `net.exe`, `sc.exe`, `diskpart.exe`, `bcdedit.exe`, `certutil.exe`, `bitsadmin.exe`, `psexec.exe`, `systemsettings.exe`, `immersivecontrolpanel.exe`(대소문자 무시, 파일 이름 기준), `.exe`가 아닌 경로, 상대 경로는 설정에 적혀 있어도 `403 app_blocked` 입니다. 새 대시보드 API `POST /api/apps/add` · `POST /api/apps/delete` · `POST /api/apps/browse` 도 기존 `Host` · `Origin` · CSRF 검증을 그대로 거칩니다. `test_security.py` 는 143개 테스트로 늘었고(실시간 리로드·위험 파일 거부·CSRF·원자적 저장), `README.md` · `README_EN.md` · 미리보기 3장을 v1.3.1 화면으로 갱신했습니다. `config.json` 형식과 나머지 보안 규칙은 v1.3.0과 같습니다.
 
 **v1.3.0의 변경점** — **모던 로컬 대시보드 GUI(`dashboard.py` + `ui/index.html` + `start-ui.bat`)** 와 **한/영 문서(`README.md` · `README_EN.md`)** 가 추가되었습니다. Python 표준 라이브러리(`http.server`)만 쓰는(추가 패키지 0) **로컬 전용 웹 UI**로, 다크(기본)/라이트 테마, `KO/EN` 전환, Lucide 스타일 1.75px 라인 SVG 아이콘, 에메랄드 펄스 상태 점이 있는 히어로 상태 카드(주소 · PID · 업타임 · 토큰 남은 기간 + 시작/중지 · 일시정지/재개), 빠른 제어 타일(토큰 확인·재발급 / 연결 안내 복사 / 로그 폴더 열기), 보안 보호 상태 체크리스트, 필터 칩(`전체 · 서버 · 런처 · 오류`)이 있는 실시간 콘솔 로그, 블러 백드롭 토큰 모달(2단계 재발급 확인 → 새 토큰 1회 표시·복사)을 제공합니다. 대시보드는 `127.0.0.1:8788`(사용 중이면 자동 빈 포트)에만 열리고, 모든 `POST /api/*` 는 `Host` · `Origin` 검증 + 실행마다 새로 만드는 CSRF 토큰으로 보호됩니다. 토큰 원문은 해시만 저장되므로 대시보드에는 해시 앞 8자만 표시하고, 재발급 응답에서만 새 토큰을 1회(`Cache-Control: no-store`) 돌려주며 로그에는 남기지 않습니다. 이전 Tkinter 런처(`launcher.py`)는 보조로 그대로 남아 있습니다. **HTTP 서버(`server.py`)의 동작·보안 규칙은 v1.2.4 와 같습니다.**
@@ -48,7 +50,7 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
 
 **v1.1의 변경점** — 마우스 조작을 전면 지원합니다: 이동(`/move`) · 더블클릭(`/double_click`, `/click clicks:2`) · 드래그(`/drag`, CapCut 타임라인·클립 이동용) · 스크롤(`/scroll`). `allow_all_windows: true`로 데스크톱·작업 표시줄·CapCut·Chrome·Edge·메모장·Excel 등 모든 일반 창을 조작할 수 있으며, **차단 키워드(`blocked_window_keywords`)는 언제나 우선**합니다. 토큰 유효기간은 7일(10080분), 무사용 자동 종료는 3시간(180분)으로 늘었고 `allowed_apps`에 chrome·edge·notepad가 들어갔습니다.
 
-## 0. 모던 대시보드 — 로컬 웹 UI (v1.3.1)
+## 0. 모던 대시보드 — 로컬 웹 UI (v1.3.2)
 
 `start-ui.bat` 을 더블클릭하면 검은 콘솔 창 없이 **로컬 대시보드(`dashboard.py` + `ui/index.html`)** 가 열립니다. Python 표준 라이브러리(`http.server`)만 쓰므로 **추가 설치가 0**이고, Windows에서는 **Edge/Chrome 앱 모드 창(980×740, 주소창 없는 단독 창)** 으로 자동 실행됩니다(브라우저가 없으면 기본 브라우저).
 
@@ -56,11 +58,11 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
 
 | 영역 | 하는 일 |
 |---|---|
-| **헤더** | PC-Bridge 심볼 · `v1.3.1` 칩 · `KO / EN` 세그먼트 · 다크/라이트 아이콘 토글 · 비상 정지 단축키 배지(`Ctrl` `Alt` `Shift` `X`) |
+| **헤더** | PC-Bridge 심볼 · `v1.3.2` 칩 · `KO / EN` 세그먼트 · 다크/라이트 아이콘 토글 · 비상 정지 단축키 배지(`Ctrl` `Alt` `Shift` `X`) |
 | **히어로 상태 카드** | 펄스 상태 점(에메랄드 `#10B981` 실행 중 · 앰버 `#F59E0B` 일시정지 · 로즈 `#F43F5E` 중지/오류 · 스카이 시작 중)과 큰 상태 타이틀, 주소(`127.0.0.1:8787`) · PID · 업타임 · 토큰 남은 기간. 오른쪽에 **주 전원 버튼(시작/중지)** 과 **일시정지/재개** 버튼 |
-| **빠른 제어** | `토큰 확인 · 재발급`(모달) · `연결 안내 복사`(원클릭 토스트, 토큰 값 미포함) · `로그 폴더 열기` |
+| **빠른 제어** | `토큰 확인 · 재발급`(모달) · `연결 안내 복사`(v1.3.2: 피클 채팅에 그대로 붙여넣는 쉬운 연결 문구, 토큰 값 미포함) · `로그 폴더 열기` |
 | **보안 보호 상태** | 로컬 전용 바인딩 / Tailscale HTTPS 권장 / 민감 창 자동 차단(26개 키워드) / 7일 슬라이딩 만료 체크리스트 |
-| **허용된 앱 (v1.3.1)** | `config.json`의 `allowed_apps` 목록을 카드에서 바로 관리. 각 행에 이름 · `.exe` 경로 · **삭제** 버튼(확인 모달 → 즉시 제거), 오른쪽 위 **`+ 앱 추가`** → 모달에서 이름 + `.exe` 전체 경로 입력(Windows는 **`파일 찾기`** 버튼, 불가 시 직접 입력 안내). 저장 토스트 `저장 완료 — 서버 재시작 없이 바로 적용됩니다` |
+| **허용된 앱 (v1.3.1 → v1.3.2)** | `config.json`의 `allowed_apps` 목록을 카드에서 바로 관리. 각 행에 이름 · `.exe` 경로 · **삭제** 버튼(확인 모달 → 즉시 제거), 오른쪽 위 **`+ 앱 추가`** → 모달에서 이름 + `.exe` 전체 경로 입력(Windows는 **`파일 찾기`** 버튼, 불가 시 직접 입력 안내). 저장 토스트 `저장 완료 — 서버 재시작 없이 바로 적용됩니다`. v1.3.2: 목록을 5행까지 키우고 선명한 스크롤바를 넣었으며, 추가 직후 맨 아래로 자동 스크롤. 안내 두 줄 — `저장하면 서버 재시작 없이 바로 적용됩니다` · `바탕화면 아이콘은 실행 가능 · 파일 탐색기 등 민감 창은 차단` |
 | **실시간 로그** | 고정폭 모노스페이스 콘솔, 필터 칩 `전체 · 서버 · 런처 · 오류`, `지우기`, 시간·태그 색 구분, 자동 스크롤, 2초마다 상태 확인 |
 | **토큰 모달** | 블러 백드롭 위에 만료 시각 · 남은 시간(링 게이지) · 토큰 ID · **해시 앞 8자만**(나머지는 ••••) · 슬라이딩 만료 설정. `새 토큰 재발급` → 2단계 확인 → 새 토큰을 **딱 한 번** 표시하고 복사·닫기 |
 | **대시보드 종료** | 오른쪽 아래 `대시보드 종료` — 서버가 실행 중이면 `같이 종료 / 백그라운드 유지 / 취소` 를 묻습니다 |
@@ -70,6 +72,8 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
 - **로컬 전용 보안** — 대시보드는 `127.0.0.1:8788`(사용 중이면 자동으로 다음 빈 포트)에만 열리며 외부에서는 접속할 수 없습니다. 모든 `POST /api/*` 요청은 `Host` · `Origin` 검증과, 실행할 때마다 새로 만들어 페이지에만 심는 **CSRF 토큰**(`X-PC-Bridge-CSRF`)을 통과해야 실행됩니다. 토큰 원문은 응답·로그 어디에도 남지 않고, 재발급 응답만 `Cache-Control: no-store` 로 새 토큰을 1회 돌려줍니다.
 - **대시보드 API** — `GET /api/status` · `POST /api/start` · `POST /api/pause` · `POST /api/resume` · `POST /api/stop` · `POST /api/token/regenerate`(`{"confirm": true}`) · `POST /api/logs/clear` · `POST /api/open-logs-folder` · `POST /api/connect/copied` · `POST /api/shutdown`(`{"stop_server": true|false}`) · (v1.3.1) `POST /api/apps/add`(`{"name", "path"}`) · `POST /api/apps/delete`(`{"name"}`) · `POST /api/apps/browse`. 모두 로컬 대시보드 전용이며 원격 조종 엔드포인트가 아닙니다.
 - **허용된 앱 실시간 반영(v1.3.1)** — 대시보드에서 앱을 추가·삭제하면 `config.json`의 `allowed_apps`만 원자적으로 바뀌고, 실행 중인 `server.py`가 다음 `POST /app/launch` 에서 바로 반영합니다(재시작 불필요). `config.json`을 손으로 고쳐도 같은 방식으로 반영됩니다.
+- **연결 안내 복사(v1.3.2)** — `연결 안내 복사` 타일(과 Tkinter 런처의 같은 버튼)은 피클 채팅창에 그대로 붙여넣을 수 있는 문장을 복사합니다. 맨 앞은 `내 PC(PC-Bridge)에 연결해 줘!` · 주소 붙여넣기 안내 · 보안 입력 카드 요청 · 비상 정지 `Ctrl + Alt + Shift + X`, 맨 아래 `[피클 참고용]`에 헤더 3개와 확인 순서(`GET /health -> /window -> /screenshot`)를 짧게 적습니다. 실제 토큰 값과 개인 Tailscale 주소는 포함되지 않습니다.
+- **상단 `REMOTE ON` 배지(v1.3.2)** — Windows에서 서버가 실행 중이면 주 화면 **상단 가운데**에 빨간 `● REMOTE ON` 배지가 뜨고(일시정지 시 `● PAUSED`), 라벨 크기에 여백을 더해 자동 크기 계산하므로 4K 200%에서도 잘리지 않으며 창 닫기 버튼을 가리지 않습니다.
 - **미리보기 이미지**: [preview-modern-dark.png](preview-modern-dark.png) (한국어 · 다크 · 실행 중 + 허용된 앱 관리 · 실제 로그) · [preview-modern-light.png](preview-modern-light.png) (한국어 · 라이트 · 일시정지) · [preview-modern-en.png](preview-modern-en.png) (English · 다크 · 실행 중)
 - 원문 토큰은 `state\token.json` 에 **해시(SHA-256)만** 저장되므로 대시보드도 원문을 다시 보여 주지 못합니다. 원문을 잃어버렸다면 `새 토큰 재발급`으로 새로 받으세요(기존 토큰 즉시 무효, 실행 중인 서버에도 바로 적용).
 - 기존 `.bat` 파일(`start.bat` · `pause.bat` · `resume.bat` · `revoke.bat`)은 그대로 남아 있고, 같은 `state\` 폴더를 씁니다.
@@ -80,7 +84,7 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
 
 1. **Python 3.11 이상 설치** — <https://www.python.org/downloads/windows/>
    설치 첫 화면에서 **"Add python.exe to PATH"** 를 반드시 체크합니다.
-2. 이 폴더(`pc-bridge-v1.3.1`)를 원하는 경로에 압축 해제합니다. 예: `C:\PC-Bridge`
+2. 이 폴더(`pc-bridge-v1.3.2`)를 원하는 경로에 압축 해제합니다. 예: `C:\PC-Bridge`
 3. **`start-ui.bat` 더블클릭 (권장 — 모던 대시보드)** — 아래 순서로 진행됩니다.
    - Python 3.11+ 확인 → 대시보드 창(Edge/Chrome 앱 모드 980×740) 열림 → **[시작]** → 빠진 패키지(`requirements.txt`) 자동 설치(최초 1회)
    - `state\token.json` 이 없으면 **`토큰 확인 · 재발급`** → **토큰이 화면에 한 번만 표시**됩니다. 지금 복사해 두세요(서버에는 해시만 저장). 기본 유효기간 7일.
@@ -89,6 +93,15 @@ Windows 10·11 PC의 화면을 AI 에이전트(피클 등)가 보고, 마우스�
    콘솔 방식이 편하면 기존처럼 **`start.bat` 더블클릭** 도 그대로 됩니다 — 같은 순서를 콘솔 창에서 자동 진행합니다.
 
 > **권장:** 관리자 계정이 아닌 **전용 일반 사용자 계정** 또는 **보조 PC**에서 실행하세요. 관리자 권한으로 실행하지 마세요.
+
+### v1.3.1 → v1.3.2 업그레이드 메모
+
+**`server.py` · `dashboard.py` · `ui\index.html` · `launcher.py` · `README*.md` · `test_security.py` · 미리보기 3장만 바뀌었습니다. `config.json` · `pause.bat` · `resume.bat` · `revoke.bat` · `state\` 는 그대로입니다.**
+
+1. 새 zip(`pc-bridge-v1.3.2.zip`)을 새 폴더에 풀거나, 기존 v1.3.1 폴더에 위 파일들을 덮어씁니다.
+2. 기존 `state` 폴더(`state\token.json`)를 그대로 둡니다 — 토큰 재발급은 필요 없습니다.
+3. `start-ui.bat` 을 다시 열면 헤더에 **`v1.3.2`** 가 보이고, 허용된 앱 카드가 5행까지 보이며 안내가 두 줄로 늘었습니다. `연결 안내 복사`를 누르면 쉬운 문장의 새 연결 문구가 복사됩니다.
+4. 대시보드나 서버가 실행 중이면 한 번은 껐다가 다시 열어 새 코드를 불러옵니다.
 
 ### v1.3.0 → v1.3.1 업그레이드 메모
 
@@ -314,7 +327,7 @@ tailscale serve --bg 8787               # https://<내-PC>.<tailnet>.ts.net → 
 ## 7. 테스트
 
 ```bash
-python test_security.py            # Windows  (143개 테스트)
+python test_security.py            # Windows  (157개 테스트)
 python3 test_security.py           # Linux, 보안 테스트 전체 실행 (실제 입력/화면 없음)
 python server.py --dry-run         # Linux에서 MockBackend로 서버 기동 확인
 python3 -m py_compile dashboard.py # 모던 대시보드(로컬 웹 UI) 문법 검사 — 표준 라이브러리만 사용

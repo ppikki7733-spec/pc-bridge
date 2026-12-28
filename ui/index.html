@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2310B981'/%3E%3Crect x='7' y='9' width='18' height='12' rx='2.5' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M12 24h8M16 21v3' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 /* ==========================================================================
-   PC-Bridge v1.3.1 — Modern dashboard
+   PC-Bridge v1.3.2 — Modern dashboard
    Dark (default) + Light, hairline surfaces, emerald status glow,
    monochrome 1.75px Lucide-style icons.
    ========================================================================== */
@@ -80,6 +80,9 @@ body {
   --tile-hover: #1A2030;
   --toast-bg: #181E2B;
   --ring-bg: rgba(255, 255, 255, 0.08);
+  --scroll-track: rgba(255, 255, 255, 0.07);
+  --scroll-thumb: rgba(154, 164, 184, 0.52);
+  --scroll-thumb-hover: rgba(196, 206, 224, 0.82);
 }
 
 html[data-theme="light"] {
@@ -130,6 +133,9 @@ html[data-theme="light"] {
   --tile-hover: #EEF1F5;
   --toast-bg: #FFFFFF;
   --ring-bg: rgba(17, 24, 39, 0.08);
+  --scroll-track: rgba(17, 24, 39, 0.05);
+  --scroll-thumb: rgba(79, 93, 117, 0.42);
+  --scroll-thumb-hover: rgba(79, 93, 117, 0.68);
 }
 
 /* ---------------------------------------------------------------- ambient */
@@ -412,7 +418,7 @@ html[data-theme="light"] .seg button.active { box-shadow: 0 1px 2px rgba(16, 24,
 .sec-desc { font-size: 10.8px; color: var(--text-2); line-height: 1.35; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sec-check { width: 16px; height: 16px; color: var(--accent); flex: none; opacity: 0.9; }
 
-/* ---------------------------------------------------------------- allowed apps (v1.3.1) */
+/* ---------------------------------------------------------------- allowed apps (v1.3.2) */
 .apps-card { flex: none; display: flex; flex-direction: column; padding-bottom: 8px; }
 .apps-add-btn {
   margin-left: auto; appearance: none; display: inline-flex; align-items: center; gap: 4px;
@@ -425,9 +431,18 @@ html[data-theme="light"] .seg button.active { box-shadow: 0 1px 2px rgba(16, 24,
 .apps-add-btn:active { transform: scale(0.97); }
 .apps-add-btn .ic { width: 13px; height: 13px; }
 .apps-count { font-size: 10.5px; font-weight: 600; color: var(--text-3); margin-left: 2px; font-variant-numeric: tabular-nums; }
-.apps-list { display: flex; flex-direction: column; gap: 5px; padding: 0 11px; min-height: 0; max-height: 128px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-.apps-list::-webkit-scrollbar { width: 8px; }
-.apps-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+/* v1.3.2: room for 5 rows (was 128px / 3 rows) + a clearly visible scrollbar */
+.apps-list {
+  display: flex; flex-direction: column; gap: 5px; padding: 2px 6px 2px 11px;
+  min-height: 0; max-height: 196px; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+.apps-list::-webkit-scrollbar { width: 10px; }
+.apps-list::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 99px; }
+.apps-list::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb); border-radius: 99px; border: 2px solid var(--scroll-track);
+}
+.apps-list::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
 .app-row {
   display: flex; align-items: center; gap: 9px; padding: 4px 5px 4px 9px; min-height: 34px;
   border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2);
@@ -451,11 +466,13 @@ html[data-theme="light"] .seg button.active { box-shadow: 0 1px 2px rgba(16, 24,
 .app-del:hover { color: var(--rose); background: var(--rose-soft); border-color: var(--rose-border); }
 .app-del .ic { width: 13px; height: 13px; }
 .apps-empty { padding: 9px 4px; font-size: 11px; color: var(--text-3); text-align: center; }
+.apps-notes { margin: 7px 14px 0; display: flex; flex-direction: column; gap: 3px; }
 .apps-note {
-  margin: 6px 14px 0; display: flex; align-items: center; gap: 5px;
-  font-size: 10.3px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin: 0; display: flex; align-items: flex-start; gap: 5px;
+  font-size: 10.6px; color: var(--text-3); line-height: 1.4;
 }
-.apps-note .ic { width: 11px; height: 11px; }
+.apps-note .ic { width: 11px; height: 11px; margin-top: 1px; }
+.apps-note.warn { color: var(--text-2); }
 
 /* ---------------------------------------------------------------- app form */
 .field { margin-top: 12px; }
@@ -703,6 +720,11 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
   .actions-card .card-head { padding: 9px 13px 6px; }
   .sec-row { padding: 2px 0; }
 }
+/* Short app-window viewports (e.g. 980x740 window minus the Windows title bar):
+   show 4 rows so the live console keeps a readable height. */
+@media (max-height: 720px) {
+  .apps-list { max-height: 158px; }
+}
 @media (max-width: 920px) {
   .grid { grid-template-columns: 1fr; }
   .col-left { flex-direction: row; }
@@ -792,7 +814,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
             <span class="tile-icon tint-sky"><span class="ic" data-icon="copy"></span></span>
             <span class="tile-text">
               <span class="tile-title" data-i18n="tileCopy">연결 안내 복사</span>
-              <span class="tile-desc" data-i18n="tileCopyDesc" style="display:block">주소 · 인증 헤더 (토큰 미포함)</span>
+              <span class="tile-desc" data-i18n="tileCopyDesc" style="display:block">채팅에 붙여넣을 연결 문구 (토큰 미포함)</span>
             </span>
             <span class="ic tile-chev" data-icon="chevron-right"></span>
           </button>
@@ -852,7 +874,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
 
     <div class="col-right">
 
-      <!-- allowed apps (v1.3.1) -->
+      <!-- allowed apps (v1.3.2) -->
       <section class="card apps-card" id="appsCard" aria-labelledby="appsTitle">
         <div class="card-head">
           <span class="card-title"><span class="ic" data-icon="box" aria-hidden="true"></span><span id="appsTitle" data-i18n="appsTitle">허용된 앱</span></span>
@@ -862,7 +884,10 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
           </button>
         </div>
         <div class="apps-list" id="appsList" role="list"></div>
-        <p class="apps-note"><span class="ic" data-icon="check" aria-hidden="true"></span><span data-i18n="appsNote">저장하면 서버 재시작 없이 바로 적용됩니다</span></p>
+        <div class="apps-notes">
+          <p class="apps-note"><span class="ic" data-icon="check" aria-hidden="true"></span><span data-i18n="appsNote">저장하면 서버 재시작 없이 바로 적용됩니다</span></p>
+          <p class="apps-note warn"><span class="ic" data-icon="shield-check" aria-hidden="true"></span><span data-i18n="appsNote2">바탕화면 아이콘은 실행 가능 · 파일 탐색기 등 민감 창은 차단</span></p>
+        </div>
       </section>
 
       <!-- console -->
@@ -1106,7 +1131,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       btnStart: '시작', btnStarting: '시작 중…', btnStop: '중지', btnPause: '일시정지', btnResume: '재개',
       qaTitle: '빠른 제어',
       tileToken: '토큰 확인 · 재발급', tileTokenDesc: '만료 시각 · 해시 앞 8자',
-      tileCopy: '연결 안내 복사', tileCopyDesc: '주소 · 인증 헤더 (토큰 미포함)',
+      tileCopy: '연결 안내 복사', tileCopyDesc: '채팅에 붙여넣을 연결 문구 (토큰 미포함)',
       tileLogs: '로그 폴더 열기', tileLogsDesc: 'logs 폴더를 파일 탐색기로',
       secTitle: '보안 보호 상태', secBadge: '활성',
       sec1Title: '로컬 전용 바인딩', sec1Desc: '127.0.0.1 · 외부에서 직접 접속 불가',
@@ -1150,6 +1175,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       toastDisconnected: '대시보드 서버에 연결할 수 없습니다',
       appsTitle: '허용된 앱', appsAdd: '앱 추가',
       appsNote: '저장하면 서버 재시작 없이 바로 적용됩니다',
+      appsNote2: '바탕화면 아이콘은 실행 가능 · 파일 탐색기 등 민감 창은 차단',
       appsEmpty: '허용된 앱이 없습니다 — 앱 추가를 눌러 등록하세요',
       appsBlockedTag: '차단됨', appsCount: '{n}개',
       appsDelAria: '{name} 삭제',
@@ -1189,7 +1215,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       btnStart: 'Start', btnStarting: 'Starting…', btnStop: 'Stop', btnPause: 'Pause', btnResume: 'Resume',
       qaTitle: 'Quick actions',
       tileToken: 'Token & reissue', tileTokenDesc: 'Expiry time · first 8 hash chars',
-      tileCopy: 'Copy connect info', tileCopyDesc: 'Address · auth headers (no token)',
+      tileCopy: 'Copy connect info', tileCopyDesc: 'Ready-to-paste chat message (no token)',
       tileLogs: 'Open logs folder', tileLogsDesc: 'Show the logs folder in Explorer',
       secTitle: 'Protection status', secBadge: 'Active',
       sec1Title: 'Local-only binding', sec1Desc: '127.0.0.1 · no direct access from outside',
@@ -1233,6 +1259,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       toastDisconnected: 'Cannot reach the dashboard server',
       appsTitle: 'Allowed apps', appsAdd: 'Add app',
       appsNote: 'Saved changes apply immediately — no server restart',
+      appsNote2: 'Desktop icons can be launched · File Explorer and sensitive windows stay blocked',
       appsEmpty: 'No allowed apps — press Add app to register one',
       appsBlockedTag: 'Blocked', appsCount: '{n}',
       appsDelAria: 'Remove {name}',
@@ -1340,6 +1367,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
   var busy = { power: false, pause: false, reissue: false };
   var busyApp = false;
   var pendingDelete = null;
+  var pendingAppsScroll = false;
 
   /* ================================================================ formatting */
   function fmtDateTime(epoch) {
@@ -1584,7 +1612,7 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
     }
   }
 
-  /* ================================================================ allowed apps (v1.3.1) */
+  /* ================================================================ allowed apps (v1.3.2) */
   function renderApps() {
     var list = $('#appsList');
     if (!list) return;
@@ -1636,6 +1664,11 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       frag.appendChild(row);
     });
     list.appendChild(frag);
+    if (pendingAppsScroll) {
+      // v1.3.2: after adding an app, jump to the bottom so the new row is visible.
+      pendingAppsScroll = false;
+      list.scrollTop = list.scrollHeight;
+    }
   }
 
   function showAppFormError(msg) {
@@ -1702,6 +1735,8 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
       if (d && d.ok) {
         closeLayers();
         toast(T('toastAppSaved'), 'ok');
+        pendingAppsScroll = true;   // v1.3.2: scroll the list to the newly added app
+        setTimeout(function () { pendingAppsScroll = false; }, 5000);
         refresh();
       } else {
         showAppFormError((d && d.message) || T('toastDisconnected'));
@@ -1942,22 +1977,33 @@ html[data-theme="light"] .token-box code { color: #1D4ED8; }
   }
 
   function connectText() {
+    // v1.3.2: a ready-to-paste message in plain language first; the
+    // developer-only header rules sit in a short '[For Pickle]' block at the
+    // end. Token values and personal Tailscale addresses are never included.
     var addr = S ? S.server.url : 'http://127.0.0.1:8787';
     if (lang === 'en') {
-      return '[PC-Bridge v__PCBRIDGE_VERSION__ connect info]\n' +
-        '- Address (same PC): ' + addr + '\n' +
-        '- Address (remote, with Tailscale on): https://<my-pc>.<tailnet>.ts.net\n' +
-        '- Required headers: Authorization: Bearer <token>, X-Timestamp: <current UTC epoch seconds>, X-Nonce: <fresh random string per request>\n' +
-        '- Check order: GET /health (no token needed) -> GET /window -> GET /screenshot\n' +
-        '- Emergency stop: Ctrl + Alt + Shift + X\n' +
+      return 'Connect to my PC (PC-Bridge)!\n' +
+        '\n' +
+        'My PC address: (paste your Tailscale address here — e.g. https://my-pc-name.tailnet.ts.net)\n' +
+        'Same PC only: ' + addr + '\n' +
+        'Don\'t put the security token in this chat — ask for it with the secure input card instead.\n' +
+        'Emergency stop: Ctrl + Alt + Shift + X\n' +
+        '\n' +
+        '[For Pickle · PC-Bridge v__PCBRIDGE_VERSION__]\n' +
+        'Headers (3): Authorization: Bearer <token> · X-Timestamp: <current UTC epoch seconds> · X-Nonce: <fresh random string per request>\n' +
+        'Check order: GET /health (no token needed) -> GET /window -> GET /screenshot\n' +
         'Note: the token value is intentionally NOT included here. Keep it and share it separately, like a password.\n';
     }
-    return '[PC-Bridge v__PCBRIDGE_VERSION__ 연결 안내]\n' +
-      '- 주소(같은 PC): ' + addr + '\n' +
-      '- 주소(밖에서, Tailscale 켰을 때): https://<내-PC>.<tailnet>.ts.net\n' +
-      '- 인증 헤더 3개: Authorization: Bearer <토큰>, X-Timestamp: <현재 UTC epoch 초>, X-Nonce: <요청마다 새 랜덤 문자열>\n' +
-      '- 확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot\n' +
-      '- 비상 정지: Ctrl + Alt + Shift + X\n' +
+    return '내 PC(PC-Bridge)에 연결해 줘!\n' +
+      '\n' +
+      '내 PC 주소: (여기에 Tailscale 주소를 붙여넣어 — 예: https://내PC이름.tailnet.ts.net)\n' +
+      '같은 PC에서만 쓸 때: ' + addr + '\n' +
+      '보안 토큰은 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.\n' +
+      '비상 정지: Ctrl + Alt + Shift + X\n' +
+      '\n' +
+      '[피클 참고용 · PC-Bridge v__PCBRIDGE_VERSION__]\n' +
+      '헤더 3개: Authorization: Bearer <토큰> · X-Timestamp: <현재 UTC epoch 초> · X-Nonce: <요청마다 새 랜덤 문자열>\n' +
+      '확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot\n' +
       '※ 토큰 값은 이 안내에 넣지 않았습니다. 비밀번호처럼 안전한 곳에 따로 보관·전달하세요.\n';
   }
 

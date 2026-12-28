@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.1 — Modern local dashboard (Python standard library only).
+"""PC-Bridge v1.3.2 — Modern local dashboard (Python standard library only).
 
 A browser-based control panel for the PC-Bridge local server, served from
 this PC only:
@@ -21,6 +21,11 @@ this PC only:
     temp-file + os.replace write; server.py picks the change up on the next
     POST /app/launch with no restart. Dangerous executables (cmd.exe,
     powershell.exe, ...), non-.exe paths and relative paths are refused.
+  * v1.3.2: the allowed-apps card shows a taller list (5 rows, clearer
+    scrollbar) that auto-scrolls to the newly added app, adds a plain-language
+    note ("Desktop icons can be launched · File Explorer and sensitive windows
+    stay blocked") and the "Copy connect info" text is now a ready-to-paste
+    message for Pickle (token values are still never included).
   * closing the window (pagehide beacon) lets the dashboard exit quietly and
     keeps the server running in the background
 
@@ -56,7 +61,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 APP_NAME = "PC-Bridge"
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.3.2"
 DASH_APP_ID = "pc-bridge-dashboard"
 
 DEFAULT_PORT = 8788
@@ -1333,7 +1338,7 @@ class DashboardHTTPServer(ThreadingHTTPServer):
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
-    server_version = "PC-Bridge-Dashboard/1.3.1"
+    server_version = "PC-Bridge-Dashboard/1.3.2"
     sys_version = ""
     protocol_version = "HTTP/1.1"
 
@@ -1651,7 +1656,7 @@ def main(argv=None) -> int:
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
-    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.1 — modern local dashboard")
+    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.2 — modern local dashboard")
     parser.add_argument("--base-dir", default=None, help="folder that contains server.py / ui/")
     parser.add_argument("--port", type=int, default=None, help=f"dashboard port (default {DEFAULT_PORT})")
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")

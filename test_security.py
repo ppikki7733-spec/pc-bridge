@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.1 — automated security test-suite (stdlib unittest, no GUI needed).
+"""PC-Bridge v1.3.2 — automated security test-suite (stdlib unittest, no GUI needed).
 
 Run:  python3 test_security.py      (Linux / macOS / Windows, Python 3.11+)
 Every test starts a real HTTP server on 127.0.0.1 with an ephemeral port and the
 MockBackend, then checks the security guarantees end-to-end.
+
+v1.3.2 adds: top-centre auto-sized REMOTE ON overlay badge helpers
+(overlay_badge_size / overlay_badge_geometry / fit_overlay_badge), the plain-
+language "Copy connect info" message in both the dashboard HTML and the
+Tkinter launcher (user-facing part first, [For Pickle] headers at the end,
+never a token value or personal Tailscale host), the taller allowed-apps list
+(max-height 196px, clear scrollbar, auto-scroll to a newly added app) and the
+second allowed-apps card note (desktop icons / sensitive windows).
 
 v1.3.1 adds live "allowed_apps" reload (config.json changes are applied on the
 next POST /app/launch without a restart — only allowed_apps is re-read,
@@ -665,12 +673,12 @@ class TestScreenshotScopeV12(BaseCase):
         import inspect
         import io
 
-        self.assertEqual(server.VERSION, "1.3.1")
-        self.assertIn("PC-Bridge v1.3.1", (PKG_DIR / "start.bat").read_text(encoding="utf-8"))
+        self.assertEqual(server.VERSION, "1.3.2")
+        self.assertIn("PC-Bridge v1.3.2", (PKG_DIR / "start.bat").read_text(encoding="utf-8"))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             server._print_banner(server.load_config(PKG_DIR / "config.json"), dry_run=True)
-        self.assertIn("PC-Bridge v1.3.1", buf.getvalue())
+        self.assertIn("PC-Bridge v1.3.2", buf.getvalue())
         backend = server.MockBackend()
         # no-argument call (v1.0/v1.1 style) still works and defaults to full
         image = backend.capture_screen()
@@ -2238,7 +2246,7 @@ class TestSlidingConfigAndBanner(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             server._print_banner({**base_cfg, "sliding_token_ttl": True}, dry_run=True)
-        self.assertIn("PC-Bridge v1.3.1", buf.getvalue())
+        self.assertIn("PC-Bridge v1.3.2", buf.getvalue())
         self.assertIn("슬라이딩 만료: 켜짐(사용 시 자동 연장)", buf.getvalue())
 
         buf = io.StringIO()
@@ -2973,21 +2981,296 @@ class TestDashboardAllowedAppsAPI(unittest.TestCase):
             self.assertEqual(data["error"], "browse_unavailable")
             self.assertTrue(data.get("message"))
 
-    def test_version_is_1_3_1(self):
-        self.assertEqual(server.VERSION, "1.3.1")
-        self.assertEqual(dashboard.APP_VERSION, "1.3.1")
-        self.assertIn('VERSION = "1.3.1"',
+    def test_version_is_1_3_2(self):
+        self.assertEqual(server.VERSION, "1.3.2")
+        self.assertEqual(dashboard.APP_VERSION, "1.3.2")
+        self.assertIn('VERSION = "1.3.2"',
                       (PKG_DIR / "server.py").read_text(encoding="utf-8"))
-        self.assertIn('APP_VERSION = "1.3.1"',
+        self.assertIn('APP_VERSION = "1.3.2"',
+                      (PKG_DIR / "dashboard.py").read_text(encoding="utf-8"))
+        self.assertIn('APP_VERSION = "1.3.2"',
+                      (PKG_DIR / "launcher.py").read_text(encoding="utf-8"))
+        self.assertIn("PC-Bridge-Dashboard/1.3.2",
                       (PKG_DIR / "dashboard.py").read_text(encoding="utf-8"))
         status, data = self.d.request("GET", "/api/ping")
         self.assertEqual(status, 200)
-        self.assertEqual(data["version"], "1.3.1")
+        self.assertEqual(data["version"], "1.3.2")
         status, data = self.d.request("GET", "/api/status")
-        self.assertEqual(data["app"]["version"], "1.3.1")
+        self.assertEqual(data["app"]["version"], "1.3.2")
         html = (PKG_DIR / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("v1.3.0", html)
+        self.assertNotIn("v1.3.1", html)
         self.assertIn("__PCBRIDGE_VERSION__", html)
+
+
+# ==============================================================================
+# 14. v1.3.2 overlay badge (top-centre, auto-sized) + connect message + app list
+# ==============================================================================
+class _StubOverlayRoot:
+    """Minimal Tk root stand-in for fit_overlay_badge()."""
+
+    def __init__(self, screen_width):
+        self.sw = screen_width
+        self.geometries = []
+        self.idle_calls = 0
+
+    def update_idletasks(self):
+        self.idle_calls += 1
+
+    def winfo_screenwidth(self):
+        return self.sw
+
+    def geometry(self, geom):
+        self.geometries.append(geom)
+
+
+class _StubOverlayLabel:
+    """Minimal Tk Label stand-in: returns a fixed requested size."""
+
+    def __init__(self, width, height):
+        self.width = width
+        self.height = height
+
+    def winfo_reqwidth(self):
+        return self.width
+
+    def winfo_reqheight(self):
+        return self.height
+
+
+def _read_pkg(name):
+    return (PKG_DIR / name).read_text(encoding="utf-8")
+
+
+class TestOverlayBadgeV132(unittest.TestCase):
+    def test_badge_constants(self):
+        self.assertEqual(server.OVERLAY_TOP_MARGIN, 8)
+        self.assertGreaterEqual(server.OVERLAY_MIN_WIDTH, 160)
+        self.assertGreaterEqual(server.OVERLAY_MIN_HEIGHT, 30)
+        self.assertGreaterEqual(server.OVERLAY_PAD_X, 28)
+        self.assertGreaterEqual(server.OVERLAY_PAD_Y, 10)
+        self.assertEqual(server.OVERLAY_BADGE_REMOTE, "● REMOTE ON")
+        self.assertEqual(server.OVERLAY_BADGE_PAUSED, "● PAUSED")
+
+    def test_size_minimum_and_padding(self):
+        # tiny or missing measurements -> the 160x30 minimum
+        self.assertEqual(server.overlay_badge_size(0, 0), (160, 30))
+        self.assertEqual(server.overlay_badge_size(132, 20), (160, 30))
+        self.assertEqual(server.overlay_badge_size(150, 26), (178, 36))
+        # 4K @ 200%: the label measures ~420x64 physical pixels -> nothing clips
+        self.assertEqual(server.overlay_badge_size(420, 64), (448, 74))
+        # bad values fall back to the minimum
+        for bad in (None, "abc", float("nan"), float("inf"), -50):
+            self.assertEqual(server.overlay_badge_size(bad, bad), (160, 30))
+
+    def test_geometry_is_top_centre_fhd_and_4k(self):
+        self.assertEqual(server.overlay_badge_geometry(1920, 160, 30), "160x30+880+8")
+        self.assertEqual(server.overlay_badge_geometry(3840, 448, 74), "448x74+1696+8")
+        self.assertEqual(server.overlay_badge_geometry(2560, 178, 36), "178x36+1191+8")
+        # a screen narrower than the badge clamps x to 0
+        self.assertEqual(server.overlay_badge_geometry(100, 160, 30), "160x30+0+8")
+        self.assertEqual(server.overlay_badge_geometry(0, 160, 30), "160x30+0+8")
+        # never in the top-right corner (old v1.3.1 placement)
+        self.assertNotIn("+1766+12", server.overlay_badge_geometry(1920, 150, 28))
+
+    def test_fit_applies_then_recentres_when_text_width_changes(self):
+        root = _StubOverlayRoot(3840)
+        label = _StubOverlayLabel(420, 64)
+        g1 = server.fit_overlay_badge(root, label, None)
+        self.assertEqual(g1, "448x74+1696+8")
+        self.assertEqual(root.geometries, ["448x74+1696+8"])
+        # unchanged size -> no new geometry call
+        self.assertEqual(server.fit_overlay_badge(root, label, g1), g1)
+        self.assertEqual(len(root.geometries), 1)
+        # ● REMOTE ON <-> ● PAUSED changes the requested width -> re-fit, stay centred
+        label.width, label.height = 300, 60
+        g2 = server.fit_overlay_badge(root, label, g1)
+        self.assertEqual(g2, "328x70+1756+8")
+        self.assertEqual(root.geometries[-1], "328x70+1756+8")
+        # same label on a normal FHD screen -> centred for that screen
+        root.sw = 1920
+        g3 = server.fit_overlay_badge(root, label, g2)
+        self.assertEqual(g3, "328x70+796+8")
+        self.assertEqual(root.geometries[-1], "328x70+796+8")
+
+    def test_fit_tolerates_broken_widgets(self):
+        class Broken:
+            def update_idletasks(self):
+                raise RuntimeError("boom")
+
+        self.assertEqual(server.fit_overlay_badge(Broken(), Broken(), "old"), "old")
+
+    def test_start_overlay_badge_is_windows_only_and_uses_the_helper(self):
+        import inspect
+
+        if sys.platform != "win32":
+            self.assertIsNone(server.start_overlay_badge(None))
+        src = inspect.getsource(server.start_overlay_badge)
+        self.assertNotIn("width, height = 150, 28", src)
+        self.assertIn("fit_overlay_badge", src)
+        self.assertIn("OVERLAY_BADGE_PAUSED", src)
+        self.assertIn("cget(\"text\")", src)
+
+
+class TestConnectInfoV132(unittest.TestCase):
+    def _launcher_connect_block(self):
+        src = _read_pkg("launcher.py")
+        start = src.index("    def _connect_text(self)")
+        end = src.index("    def copy_connect_info(self)")
+        return src[start:end]
+
+    def test_launcher_connect_message_is_plain_language(self):
+        block = self._launcher_connect_block()
+        # Korean user-facing part
+        self.assertIn("내 PC(PC-Bridge)에 연결해 줘!", block)
+        self.assertIn("내 PC 주소:", block)
+        self.assertIn("https://내PC이름.tailnet.ts.net", block)
+        self.assertIn("보안 토큰은 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.", block)
+        self.assertIn("비상 정지:", block)
+        # Korean [피클 참고용] block
+        self.assertIn("[피클 참고용", block)
+        self.assertIn("Authorization: Bearer <토큰>", block)
+        self.assertIn("X-Timestamp", block)
+        self.assertIn("X-Nonce", block)
+        self.assertIn("확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot", block)
+        # English user-facing part
+        self.assertIn("Connect to my PC (PC-Bridge)!", block)
+        self.assertIn("My PC address:", block)
+        self.assertIn("https://my-pc-name.tailnet.ts.net", block)
+        self.assertIn("secure input card", block)
+        self.assertIn("Emergency stop:", block)
+        # English [For Pickle] block
+        self.assertIn("[For Pickle", block)
+        self.assertIn("Authorization: Bearer <token>", block)
+        self.assertIn("Check order: GET /health (no token needed) -> GET /window -> GET /screenshot", block)
+        # the easy part comes FIRST, the developer block comes LAST
+        self.assertLess(block.index("내 PC(PC-Bridge)에 연결해 줘!"),
+                        block.index("[피클 참고용 · PC-Bridge"))
+        self.assertLess(block.index("Connect to my PC (PC-Bridge)!"),
+                        block.index("[For Pickle · PC-Bridge"))
+        # old developer-first wording is gone
+        self.assertNotIn("[PC-Bridge v{APP_VERSION} 연결 안내]", block)
+        self.assertNotIn("[PC-Bridge v{APP_VERSION} connect info]", block)
+        # free of personal data and real token values
+        self.assertIsNone(re.search(r"Bearer (?!<)[A-Za-z0-9_\-]{20,}", block))
+        self.assertIsNone(re.search(r"\b0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}\b", block))
+        self.assertIsNone(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", block))
+
+    def test_dashboard_connect_text_plain_language_and_order(self):
+        html = _read_pkg("ui/index.html")
+        start = html.index("function connectText()")
+        end = html.index("function doCopyConnect()")
+        block = html[start:end]
+        for phrase in (
+            "내 PC(PC-Bridge)에 연결해 줘!",
+            "내 PC 주소:",
+            "https://내PC이름.tailnet.ts.net",
+            "같은 PC에서만 쓸 때: ",
+            "보안 토큰은 채팅에 쓰지 않을 테니까 보안 입력 카드로 요청해 줘.",
+            "비상 정지: Ctrl + Alt + Shift + X",
+            "[피클 참고용 · PC-Bridge v__PCBRIDGE_VERSION__]",
+            "헤더 3개: Authorization: Bearer <토큰>",
+            "X-Timestamp: <현재 UTC epoch 초>",
+            "X-Nonce: <요청마다 새 랜덤 문자열>",
+            "확인 순서: GET /health(토큰 불필요) -> GET /window -> GET /screenshot",
+            "Connect to my PC (PC-Bridge)!",
+            "My PC address:",
+            "https://my-pc-name.tailnet.ts.net",
+            "Same PC only: ",
+            "secure input card",
+            "Emergency stop: Ctrl + Alt + Shift + X",
+            "[For Pickle · PC-Bridge v__PCBRIDGE_VERSION__]",
+            "Headers (3): Authorization: Bearer <token>",
+            "X-Timestamp: <current UTC epoch seconds>",
+            "X-Nonce: <fresh random string per request>",
+            "Check order: GET /health (no token needed) -> GET /window -> GET /screenshot",
+        ):
+            self.assertIn(phrase, block)
+        self.assertLess(block.index("내 PC(PC-Bridge)에 연결해 줘!"),
+                        block.index("[피클 참고용 · PC-Bridge"))
+        self.assertLess(block.index("Connect to my PC (PC-Bridge)!"),
+                        block.index("[For Pickle · PC-Bridge"))
+        self.assertNotIn("[PC-Bridge v__PCBRIDGE_VERSION__ 연결 안내]", block)
+        self.assertNotIn("Required headers: Authorization: Bearer <token>", block)
+        self.assertNotIn("PC-Bridge v1.3.1", block)
+        self.assertNotIn("PC-Bridge v1.3.2", block)  # version comes from __PCBRIDGE_VERSION__
+        self.assertIsNone(re.search(r"Bearer (?!<)[A-Za-z0-9_\-]{20,}", block))
+        self.assertIsNone(re.search(r"\b0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}\b", block))
+        self.assertIsNone(re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", block))
+
+    def test_served_page_has_new_connect_and_note_copy(self):
+        d = DashHarness()
+        self.addCleanup(d.close)
+        conn = http.client.HTTPConnection("127.0.0.1", d.port, timeout=10)
+        conn.request("GET", "/", headers={"Host": f"127.0.0.1:{d.port}"})
+        resp = conn.getresponse()
+        html = resp.read().decode("utf-8")
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertIn("v1.3.2", html)  # footer uses __PCBRIDGE_VERSION__
+        self.assertIn("내 PC(PC-Bridge)에 연결해 줘!", html)
+        self.assertIn("바탕화면 아이콘은 실행 가능 · 파일 탐색기 등 민감 창은 차단", html)
+        self.assertIn("Desktop icons can be launched · File Explorer and sensitive windows stay blocked", html)
+
+
+class TestDashboardUIv132(unittest.TestCase):
+    def setUp(self):
+        self.html = _read_pkg("ui/index.html")
+
+    def test_apps_list_is_taller_to_show_five_rows(self):
+        m = re.search(r"\.apps-list\s*\{([^}]*)\}", self.html)
+        self.assertIsNotNone(m)
+        block = m.group(1)
+        mm = re.search(r"max-height:\s*(\d+)px", block)
+        self.assertIsNotNone(mm)
+        height = int(mm.group(1))
+        self.assertGreaterEqual(height, 186)
+        self.assertLessEqual(height, 210)
+        self.assertIn("overflow-y: auto", block)
+        # old 128px / faint scrollbar is gone from the allowed-apps list
+        self.assertNotIn("max-height: 128px", self.html)
+        self.assertNotIn("scrollbar-color: var(--border-strong)", block)
+
+    def test_scrollbar_has_clear_contrast_in_both_themes(self):
+        self.assertIn("scrollbar-color: var(--scroll-thumb) var(--scroll-track)", self.html)
+        self.assertIn(".apps-list::-webkit-scrollbar { width: 10px; }", self.html)
+        self.assertIn(".apps-list::-webkit-scrollbar-track", self.html)
+        self.assertIn(".apps-list::-webkit-scrollbar-thumb", self.html)
+        self.assertEqual(self.html.count("--scroll-thumb:"), 2)  # dark + light
+        self.assertEqual(self.html.count("--scroll-track:"), 2)
+        self.assertEqual(self.html.count("--scroll-thumb-hover:"), 2)
+        # short app-window viewports (980x740 minus the title bar) shrink the list
+        # so the live console keeps a readable height
+        self.assertIn("@media (max-height: 720px)", self.html)
+        mq = self.html[self.html.index("@media (max-height: 720px)"):]
+        self.assertIn(".apps-list { max-height: 158px; }", mq[:300])
+
+    def test_auto_scroll_to_new_app_after_add(self):
+        self.assertIn("var pendingAppsScroll = false;", self.html)
+        self.assertIn("pendingAppsScroll = true;", self.html)
+        save_i = self.html.index("function doAppSave()")
+        save_block = self.html[save_i:self.html.index("function openAppDelete", save_i)]
+        self.assertIn("pendingAppsScroll = true;", save_block)
+        self.assertIn("refresh();", save_block)
+        render_i = self.html.index("function renderApps()")
+        render_block = self.html[render_i:self.html.index("function showAppFormError", render_i)]
+        append_i = render_block.index("list.appendChild(frag);")
+        scroll_i = render_block.index("list.scrollTop = list.scrollHeight;")
+        self.assertGreater(scroll_i, append_i)
+        self.assertIn("if (pendingAppsScroll)", render_block)
+
+    def test_apps_card_second_note_in_ko_and_en(self):
+        self.assertIn('data-i18n="appsNote2"', self.html)
+        self.assertIn("바탕화면 아이콘은 실행 가능 · 파일 탐색기 등 민감 창은 차단", self.html)
+        self.assertIn("Desktop icons can be launched · File Explorer and sensitive windows stay blocked", self.html)
+        self.assertIn("저장하면 서버 재시작 없이 바로 적용됩니다", self.html)
+        self.assertIn("Saved changes apply immediately — no server restart", self.html)
+        self.assertIn('data-i18n="appsNote"', self.html)
+        self.assertIn("appsNote2:", self.html)
+
+    def test_copy_tile_description_updated_in_ko_and_en(self):
+        self.assertIn("채팅에 붙여넣을 연결 문구 (토큰 미포함)", self.html)
+        self.assertIn("Ready-to-paste chat message (no token)", self.html)
 
 
 if __name__ == "__main__":

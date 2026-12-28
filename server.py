@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PC-Bridge v1.3.1 — hardened local PC remote-control HTTP server.
+"""PC-Bridge v1.3.2 — hardened local PC remote-control HTTP server.
 
 Designed for Windows 10 (including Enterprise LTSC) and Windows 11.
 Uses only the Python standard library for the HTTP layer plus a few minimal
 packages (mss, pyautogui, pyperclip, Pillow, pynput) loaded lazily inside the
 Windows backend. On Linux it runs with --dry-run (MockBackend) for tests.
+
+v1.3.2 moves the topmost red REMOTE ON / PAUSED badge to the top centre of
+the primary screen and sizes it from the label's own requested size plus
+generous padding (minimum 160x30), so it is never clipped on a 4K display at
+200% scaling or on a normal FHD screen and no longer sits on top of the
+window close button. When the text switches between "● REMOTE ON" and
+"● PAUSED", the geometry is re-fitted and stays centred. HTTP behaviour and
+every security rule are unchanged from v1.3.1.
 
 v1.3.1 lets the dashboard manage config.json "allowed_apps" (add / delete)
 and the server applies the change on the very next POST /app/launch without a
@@ -132,7 +140,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 # ---- hard limits (not configurable on purpose) -------------------------------
 NONCE_WINDOW_SECONDS = 60          # allowed clock skew for X-Timestamp
@@ -2154,8 +2162,84 @@ def start_watchdog(httpd, core: SecurityCore, interval: float = 1.0):
     return thread, stop
 
 
+# ---- v1.3.2: REMOTE ON overlay badge geometry --------------------------------
+# The badge sits at the top centre of the primary screen with a small margin
+# from the top edge. Its size comes from the label's own requested size plus
+# padding (never a fixed 150x28 box), so the text is never clipped on a 4K
+# display at 200% scaling or on a normal FHD screen, and the badge no longer
+# covers the window close button in the top-right corner.
+OVERLAY_PAD_X = 28
+OVERLAY_PAD_Y = 10
+OVERLAY_MIN_WIDTH = 160
+OVERLAY_MIN_HEIGHT = 30
+OVERLAY_TOP_MARGIN = 8
+OVERLAY_BADGE_REMOTE = "● REMOTE ON"
+OVERLAY_BADGE_PAUSED = "● PAUSED"
+
+
+def overlay_badge_size(req_width, req_height, pad_x=OVERLAY_PAD_X, pad_y=OVERLAY_PAD_Y,
+                       min_width=OVERLAY_MIN_WIDTH, min_height=OVERLAY_MIN_HEIGHT):
+    """Return (width, height) for the badge from the label's requested size.
+
+    Adds generous horizontal/vertical padding and never goes below the
+    160x30 minimum. Bad or negative measurements fall back to the minimum.
+    """
+    try:
+        w = float(req_width)
+    except (TypeError, ValueError):
+        w = 0.0
+    try:
+        h = float(req_height)
+    except (TypeError, ValueError):
+        h = 0.0
+    if not math.isfinite(w) or w < 0:
+        w = 0.0
+    if not math.isfinite(h) or h < 0:
+        h = 0.0
+    width = max(int(min_width), int(math.ceil(w)) + int(pad_x))
+    height = max(int(min_height), int(math.ceil(h)) + int(pad_y))
+    return width, height
+
+
+def overlay_badge_geometry(screen_width, width, height, top_margin=OVERLAY_TOP_MARGIN):
+    """Return the Tk geometry string 'WxH+X+Y' at the top centre of the screen."""
+    try:
+        sw = int(screen_width)
+    except (TypeError, ValueError):
+        sw = 0
+    w = max(1, int(width))
+    h = max(1, int(height))
+    x = max(0, (sw - w) // 2)
+    y = max(0, int(top_margin))
+    return f"{w}x{h}+{x}+{y}"
+
+
+def fit_overlay_badge(root, label, last_geometry=None):
+    """Measure the label, resize + recentre the badge and return its geometry.
+
+    Only calls root.geometry() when the geometry actually changed, so a poll
+    that did not change the text does not move the window. Safe to call with
+    plain stub objects in unit tests.
+    """
+    try:
+        root.update_idletasks()
+        req_w = label.winfo_reqwidth()
+        req_h = label.winfo_reqheight()
+        sw = root.winfo_screenwidth()
+    except Exception:
+        return last_geometry
+    width, height = overlay_badge_size(req_w, req_h)
+    geom = overlay_badge_geometry(sw, width, height)
+    if geom != last_geometry:
+        try:
+            root.geometry(geom)
+        except Exception:
+            return last_geometry
+    return geom
+
+
 def start_overlay_badge(core: SecurityCore):
-    """Tiny topmost red 'REMOTE ON' badge (Windows + tkinter only, best effort)."""
+    """Tiny topmost red 'REMOTE ON' badge, top-centre (Windows + tkinter, best effort)."""
     if sys.platform != "win32":
         return None
 
@@ -2166,20 +2250,27 @@ def start_overlay_badge(core: SecurityCore):
             root.overrideredirect(True)
             root.attributes("-topmost", True)
             root.configure(bg="#c00000")
-            sw = root.winfo_screenwidth()
-            width, height = 150, 28
-            root.geometry(f"{width}x{height}+{max(0, sw - width - 12)}+12")
-            label = tk.Label(root, text="● REMOTE ON", fg="white", bg="#c00000",
+            label = tk.Label(root, text=OVERLAY_BADGE_REMOTE, fg="white", bg="#c00000",
                              font=("Arial", 11, "bold"))
             label.pack(fill="both", expand=True)
+            state = {"geom": None}
+
+            def fit():
+                state["geom"] = fit_overlay_badge(root, label, state["geom"])
 
             def poll():
                 try:
-                    label.config(text="● PAUSED" if core.is_paused() else "● REMOTE ON")
+                    text = OVERLAY_BADGE_PAUSED if core.is_paused() else OVERLAY_BADGE_REMOTE
+                    if str(label.cget("text")) != text:
+                        label.config(text=text)
+                        # The two labels have different widths: re-fit and
+                        # re-centre whenever the size changes.
+                        fit()
                     root.after(1000, poll)
                 except Exception:
                     pass
 
+            fit()
             poll()
             root.mainloop()
         except Exception:
@@ -2240,7 +2331,7 @@ def main(argv=None) -> int:
     dpi_mode = enable_dpi_awareness()
     if sys.platform == "win32" and dpi_mode not in DPI_AWARENESS_OK_MODES:
         print(f"[PC-Bridge] DPI 인식 설정 실패({dpi_mode}) — 고배율 화면에서 좌표·캡처가 어긋날 수 있습니다.")
-    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.1 로컬 보안 제어 서버")
+    parser = argparse.ArgumentParser(description="PC-Bridge v1.3.2 로컬 보안 제어 서버")
     parser.add_argument("--config", default=None, help="config.json 경로")
     parser.add_argument("--base-dir", default=None, help="state/logs 기준 폴더 (기본: 이 파일 폴더)")
     parser.add_argument("--port", type=int, default=None, help="config 의 port 덮어쓰기")
